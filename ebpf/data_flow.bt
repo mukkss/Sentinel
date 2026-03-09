@@ -1,0 +1,22 @@
+tracepoint:syscalls:sys_exit_read
+/args->ret > 32768 && (comm == "python" || comm == "python3" || comm == "bash" || comm == "curl" || comm == "git" || comm == "wget")/
+{
+    printf("READ process=%s pid=%d bytes=%d\n", comm, pid, args->ret);
+}
+
+tracepoint:syscalls:sys_exit_sendmsg
+/args->ret > 128 && (comm == "python" || comm == "python3" || comm == "bash" || comm == "curl" || comm == "git" || comm == "wget")/
+{
+    printf("SEND process=%s pid=%d bytes=%d\n", comm, pid, args->ret);
+}
+tracepoint:syscalls:sys_exit_sendto
+/args->ret > 200 && (comm == "python" || comm == "python3" || comm == "bash" || comm == "curl" || comm == "git" || comm == "wget")/
+{
+    printf("SEND process=%s pid=%d bytes=%d\n", comm, pid, args->ret);
+}
+
+tracepoint:syscalls:sys_exit_write
+/args->ret > 4096 && (comm == "python" || comm == "python3" || comm == "bash" || comm == "curl" || comm == "git" || comm == "wget")/
+{
+    printf("WRITE process=%s pid=%d bytes=%d\n", comm, pid, args->ret);
+}
