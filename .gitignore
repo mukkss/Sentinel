@@ -9,7 +9,7 @@ __pycache__/
 
 # C extensions
 *.so
-
+backend/ai_service/models
 # Distribution / packaging
 .Python
 build/
