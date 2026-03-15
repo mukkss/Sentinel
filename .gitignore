@@ -35,7 +35,7 @@ MANIFEST
 #  before PyInstaller builds the exe, so as to inject date/other infos into it.
 *.manifest
 *.spec
-
+backend/scripts
 # Installer logs
 pip-log.txt
 pip-delete-this-directory.txt
@@ -174,3 +174,15 @@ poetry.toml
 pyrightconfig.json
 
 # End of https://www.toptal.com/developers/gitignore/api/python
+
+# MLflow runtime data
+mlops/artifacts/
+mlops/mlruns/
+mlops/mlflow.db
+
+# Python
+__pycache__/
+*.pyc
+
+# environments
+.venv/
