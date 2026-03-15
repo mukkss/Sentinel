@@ -1,6 +1,6 @@
-from ai_service.models_logic.access_inference import compute_access_risk
-from ai_service.models_logic.llm_inference import compute_llm_risk
-from ai_service.risk_engine.fusion import compute_final_risk
+from services.access_inference import compute_access_risk
+from services.llm_inference import compute_llm_risk
+from risk_engine.fusion import compute_final_risk
 from pathlib import Path
 import yaml
 
