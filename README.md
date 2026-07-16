@@ -59,5 +59,5 @@ uv run pytest tests/unit/ -v
 
 # Run Integration Validations
 cd tests/integration
-python validate_phase0.py
+python validate_engine_initialization.py
 ```
