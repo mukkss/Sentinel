@@ -1,0 +1,151 @@
+"""
+Sentinel — AI Agent Instrumentation SDK
+
+Provides a non-blocking client to emit AI metadata (prompts, context, model names)
+to the Sentinel AI Runtime Security Platform.
+"""
+
+import functools
+import logging
+import os
+import time
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any, Callable
+
+import requests
+
+logger = logging.getLogger(__name__)
+
+
+class SentinelInstrumentation:
+    """
+    Lightweight, non-blocking SDK for AI agents to report metadata.
+
+    Usage:
+        sentinel = SentinelInstrumentation(
+            endpoint="http://sentinel-collector:9090",
+            agent_name="my-rag-agent",
+            model_name="gpt-4"
+        )
+        
+        # Manual
+        sentinel.report_event(prompt="Hello", output_length=100)
+        
+        # Decorator
+        @sentinel.monitor
+        def run_agent(prompt: str) -> str:
+            return "response"
+    """
+
+    def __init__(
+        self,
+        endpoint: str = "http://localhost:9090",
+        agent_name: str | None = None,
+        model_name: str | None = None,
+        max_workers: int = 1,
+    ) -> None:
+        """
+        Initialize the Sentinel SDK.
+
+        Args:
+            endpoint: URL of the Sentinel collector (e.g., http://localhost:9090)
+            agent_name: Logical name of the AI agent.
+            model_name: Name of the LLM model used.
+            max_workers: Number of background threads for sending telemetry.
+        """
+        self.endpoint = endpoint.rstrip("/") + "/events/ai"
+        self.agent_name = agent_name or os.getenv("SENTINEL_AGENT_NAME", "unknown-agent")
+        self.model_name = model_name or os.getenv("SENTINEL_MODEL_NAME")
+        
+        # Kubernetes Downward API metadata (auto-detected if available)
+        self.pod_name = os.getenv("POD_NAME") or os.getenv("HOSTNAME")
+        self.namespace = os.getenv("POD_NAMESPACE")
+        self.container_name = os.getenv("CONTAINER_NAME")
+        
+        # Background executor for non-blocking HTTP requests
+        self._executor = ThreadPoolExecutor(
+            max_workers=max_workers,
+            thread_name_prefix="sentinel-sdk"
+        )
+
+    def report_event(
+        self,
+        prompt: str | None = None,
+        retrieved_chunks: int = 0,
+        retrieved_sensitivity: float = 0.0,
+        output_length: int = 0,
+    ) -> None:
+        """
+        Submit an AI event to Sentinel asynchronously.
+        Does not block the caller; failures are silently logged.
+        """
+        payload = {
+            "agent_name": self.agent_name,
+            "model_name": self.model_name,
+            "prompt": prompt,
+            "retrieved_chunks": retrieved_chunks,
+            "retrieved_sensitivity": retrieved_sensitivity,
+            "output_length": output_length,
+            "pod_name": self.pod_name,
+            "namespace": self.namespace,
+            "container_name": self.container_name,
+        }
+        
+        # Drop None values to keep payload clean
+        payload = {k: v for k, v in payload.items() if v is not None}
+        
+        self._executor.submit(self._send_payload, payload)
+
+    def _send_payload(self, payload: dict[str, Any]) -> None:
+        """Synchronously POST the payload (runs in background thread)."""
+        resp = None
+        try:
+            resp = requests.post(self.endpoint, json=payload, timeout=2.0)
+            resp.raise_for_status()
+        except requests.RequestException as e:
+            err_msg = f"{e}"
+            if resp is not None:
+                err_msg += f" | Response body: {resp.text}"
+            # We silently fail (log warning) to avoid crashing the AI agent
+            logger.warning("Sentinel SDK failed to report event: %s", err_msg)
+
+    def monitor(self, func: Callable) -> Callable:
+        """
+        Decorator to automatically trace a function that takes a 'prompt' kwarg or first arg
+        and returns a string.
+
+        Example:
+            @sentinel.monitor
+            def query_llm(prompt: str) -> str:
+                return "LLM response"
+        """
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            # Extract prompt (best effort)
+            prompt = kwargs.get("prompt")
+            if not prompt and args and isinstance(args[0], str):
+                prompt = args[0]
+                
+            # We don't know chunks/sensitivity here easily without deeper integration,
+            # but we can capture prompt and output length.
+            
+            try:
+                result = func(*args, **kwargs)
+                output_length = len(result) if isinstance(result, str) else 0
+                
+                self.report_event(
+                    prompt=prompt,
+                    output_length=output_length,
+                )
+                return result
+                
+            except Exception as e:
+                # Still report the prompt even if it crashed (output=0)
+                self.report_event(prompt=prompt, output_length=0)
+                raise
+
+        return wrapper
+
+    def shutdown(self, wait: bool = True) -> None:
+        """Cleanly shutdown the background thread pool."""
+        self._executor.shutdown(wait=wait)
