@@ -1,0 +1,47 @@
+# ─────────────────────────────────────────────────────────────────────
+# Sentinel eBPF Collector — Dockerfile
+#
+# Runs the bpftrace data_flow.bt script to collect kernel-level
+# syscall telemetry (READ/SEND/WRITE) and pipes it into a CSV
+# file or Unix socket consumed by the Sentinel worker.
+#
+# REQUIRES: --privileged flag or explicit capabilities to attach
+#           to kernel tracepoints.
+#
+# Build:
+#   docker build -f docker/Dockerfile.ebpf-collector -t sentinel-ebpf-collector .
+#
+# Run (privileged):
+#   docker run --privileged --pid=host \
+#     -v /sys/kernel/debug:/sys/kernel/debug:ro \
+#     -v sentinel-telemetry:/var/run/sentinel \
+#     sentinel-ebpf-collector
+# ─────────────────────────────────────────────────────────────────────
+
+FROM ubuntu:24.04
+
+# Install bpftrace and Python for the collector script
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        bpftrace \
+        python3 \
+        python3-pip \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Copy the bpftrace script and Python collector
+COPY observability/ebpf/data_flow.bt /app/data_flow.bt
+COPY training/data_pipeline/ebpf_collector.py /app/ebpf_collector.py
+
+# Create output directory for telemetry data
+RUN mkdir -p /var/run/sentinel
+
+# Environment configuration
+ENV SENTINEL_EBPF_OUTPUT_DIR="/var/run/sentinel" \
+    SENTINEL_EBPF_OUTPUT_FILE="/var/run/sentinel/runtime_raw_events.csv"
+
+# The entrypoint runs bpftrace and pipes output through the collector
+# In production, bpftrace attaches to kernel tracepoints for READ/SEND/WRITE
+# The collector writes parsed events to CSV or a Unix socket
+ENTRYPOINT ["sh", "-c", "bpftrace /app/data_flow.bt 2>/dev/null | python3 /app/ebpf_collector.py --output ${SENTINEL_EBPF_OUTPUT_FILE}"]

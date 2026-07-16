@@ -1,0 +1,78 @@
+# ─────────────────────────────────────────────────────────────────────
+# Sentinel Worker — Multi-Stage Dockerfile
+#
+# Stage 1: Build — install Python dependencies via uv
+# Stage 2: Runtime — slim image with only the backend + models
+#
+# Build:
+#   docker build -f docker/Dockerfile.worker -t sentinel-worker .
+#
+# Run:
+#   docker run -p 9090:9090 -p 8000:8000 sentinel-worker
+# ─────────────────────────────────────────────────────────────────────
+
+# ── Stage 1: Build Dependencies ──────────────────────────────────────
+FROM python:3.12-slim AS builder
+
+# Install uv for fast dependency resolution
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+
+WORKDIR /app
+
+# Copy dependency manifests first (cache-friendly layer ordering)
+COPY core/pyproject.toml core/pyproject.toml
+COPY sdk/python/pyproject.toml sdk/python/pyproject.toml
+COPY sdk/python/sentinel_sdk/ sdk/python/sentinel_sdk/
+COPY pyproject.toml pyproject.toml
+
+# Install all workspace dependencies into a virtual environment
+RUN uv sync --all-packages --no-dev --frozen 2>/dev/null || uv sync --all-packages --no-dev
+
+# ── Stage 2: Runtime ─────────────────────────────────────────────────
+FROM python:3.12-slim AS runtime
+
+# Security: run as non-root
+RUN groupadd -r sentinel && useradd -r -g sentinel sentinel
+
+WORKDIR /app
+
+# Copy the virtual environment from the builder
+COPY --from=builder /app/.venv /app/.venv
+
+# Copy application code
+COPY core/ /app/core/
+COPY sdk/python/sentinel_sdk/ /app/sdk/python/sentinel_sdk/
+
+# Copy trained ML model artifacts
+COPY mlops/artifacts/ /app/mlops/artifacts/
+
+# Copy configuration and data files
+COPY data/runtime_raw_events.csv /app/data/runtime_raw_events.csv
+COPY observability/grafana/ /app/observability/grafana/
+
+# Set environment so Python uses the venv
+ENV PATH="/app/.venv/bin:$PATH" \
+    PYTHONPATH="/app/core" \
+    PYTHONUNBUFFERED=1 \
+    # Sentinel-specific defaults for container deployment
+    SENTINEL_EBPF_SOURCE="file" \
+    SENTINEL_EBPF_FILE_PATH="/app/data/runtime_raw_events.csv" \
+    SENTINEL_RECEIVER_HOST="0.0.0.0" \
+    SENTINEL_RECEIVER_PORT="9090" \
+    SENTINEL_METRICS_PORT="8000" \
+    SENTINEL_LOG_FORMAT="json" \
+    SENTINEL_LOG_LEVEL="INFO" \
+    SENTINEL_ENFORCEMENT_DRY_RUN="false"
+
+# Expose the AI event receiver and Prometheus metrics ports
+EXPOSE 9090 8000
+
+# Switch to non-root user
+USER sentinel
+
+# Health check — ping the AI event receiver
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:9090/health')" || exit 1
+
+# Entrypoint: run the Sentinel security worker
+CMD ["python", "-m", "pipeline.worker"]
