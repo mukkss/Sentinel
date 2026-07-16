@@ -1,0 +1,58 @@
+# ─────────────────────────────────────────────────────────────────────
+# Sentinel Grafana — Pre-provisioned Dashboard Image
+#
+# Bundles Grafana with pre-configured Prometheus datasource and
+# the Sentinel security dashboard. No manual setup required —
+# dashboards appear immediately on first boot.
+#
+# Build:
+#   docker build -f docker/Dockerfile.grafana -t sentinel-grafana .
+#
+# Run:
+#   docker run -p 3000:3000 sentinel-grafana
+# ─────────────────────────────────────────────────────────────────────
+
+FROM grafana/grafana:11.6.0
+
+# Switch to root to write provisioning configs
+USER root
+
+# ── Datasource Provisioning ──────────────────────────────────────────
+# Auto-configure Prometheus as the default datasource
+RUN mkdir -p /etc/grafana/provisioning/datasources
+COPY <<EOF /etc/grafana/provisioning/datasources/prometheus.yaml
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9091
+    isDefault: true
+    editable: false
+EOF
+
+# ── Dashboard Provisioning ───────────────────────────────────────────
+# Auto-load dashboards from the provisioned directory
+RUN mkdir -p /etc/grafana/provisioning/dashboards
+COPY <<EOF /etc/grafana/provisioning/dashboards/sentinel.yaml
+apiVersion: 1
+providers:
+  - name: Sentinel
+    orgId: 1
+    folder: Sentinel
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /var/lib/grafana/dashboards
+      foldersFromFilesStructure: false
+EOF
+
+# Copy the dashboard JSON files
+RUN mkdir -p /var/lib/grafana/dashboards
+COPY observability/grafana/dashboards/ /var/lib/grafana/dashboards/
+
+# Switch back to grafana user
+USER grafana
+
+EXPOSE 3000

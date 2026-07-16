@@ -1,0 +1,74 @@
+# ─────────────────────────────────────────────────────────────────────
+# Sentinel — RBAC (ServiceAccount, ClusterRole, ClusterRoleBinding)
+#
+# Grants the Sentinel worker pod permissions to:
+#   1. Read pod metadata (for event correlation)
+#   2. Delete pods (for enforcement — pod isolation)
+#   3. Create/update NetworkPolicies (for enforcement — network isolation)
+#   4. Create Kubernetes Events (for audit trail)
+# ─────────────────────────────────────────────────────────────────────
+
+# ── ServiceAccount ───────────────────────────────────────────────────
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: sentinel-worker
+  namespace: sentinel
+  labels:
+    app.kubernetes.io/name: sentinel-worker
+    app.kubernetes.io/component: rbac
+
+---
+
+# ── ClusterRole ──────────────────────────────────────────────────────
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: sentinel-enforcement
+  labels:
+    app.kubernetes.io/name: sentinel-worker
+    app.kubernetes.io/component: rbac
+rules:
+  # Read pod metadata for event correlation and enforcement targeting
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+
+  # Delete pods for enforcement actions (isolate/terminate rogue workloads)
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["delete"]
+
+  # Create Kubernetes Events for audit trail
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["create", "patch"]
+
+  # Create/update NetworkPolicies for network-level isolation
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["networkpolicies"]
+    verbs: ["create", "update", "patch", "delete"]
+
+  # Read namespaces for context enrichment
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    verbs: ["get", "list"]
+
+---
+
+# ── ClusterRoleBinding ───────────────────────────────────────────────
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: sentinel-enforcement-binding
+  labels:
+    app.kubernetes.io/name: sentinel-worker
+    app.kubernetes.io/component: rbac
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: sentinel-enforcement
+subjects:
+  - kind: ServiceAccount
+    name: sentinel-worker
+    namespace: sentinel

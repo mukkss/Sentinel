@@ -1,0 +1,19 @@
+# Sentinel — Prometheus Scrape Configuration
+# Used by docker-compose.yml
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: "sentinel-worker"
+    static_configs:
+      - targets: ["sentinel-worker:8000"]
+        labels:
+          service: "sentinel"
+          component: "worker"
+
+  # Prometheus self-monitoring
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]

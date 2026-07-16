@@ -1,0 +1,10 @@
+# ─────────────────────────────────────────────────────────────────────
+# Sentinel — Kubernetes Namespace
+# ─────────────────────────────────────────────────────────────────────
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sentinel
+  labels:
+    app.kubernetes.io/part-of: sentinel
+    app.kubernetes.io/managed-by: kubectl

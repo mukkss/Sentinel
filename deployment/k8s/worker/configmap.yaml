@@ -1,0 +1,56 @@
+# ─────────────────────────────────────────────────────────────────────
+# Sentinel Worker — ConfigMap
+#
+# Contains fusion weights and policy rules injected as files.
+# Mounted into the worker pod at /etc/sentinel/config/
+# ─────────────────────────────────────────────────────────────────────
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sentinel-config
+  namespace: sentinel
+  labels:
+    app.kubernetes.io/name: sentinel-worker
+    app.kubernetes.io/component: config
+data:
+  fusion_config.yaml: |
+    risk_fusion:
+      access_weight: 0.4
+      llm_weight: 0.4
+      sensitivity_weight: 0.2
+      correlation_threshold: 0.7
+      correlation_bonus: 0.15
+      low_threshold: 0.4
+      high_threshold: 0.7
+
+  policy_rules.yaml: |
+    rules:
+      - name: block_exfiltration_behavior
+        description: "Block when behavior and context risk both indicate data exfiltration"
+        priority: 1
+        condition: "behavior_risk > 0.8 and context_risk > 0.7"
+        action: BLOCK
+
+      - name: block_high_ai_risk
+        description: "Block when combined AI risk exceeds critical threshold"
+        priority: 2
+        condition: "ai_risk > 0.85"
+        action: BLOCK
+
+      - name: review_ai_risk_elevated
+        description: "Review when AI risk is elevated but not critical"
+        priority: 3
+        condition: "ai_risk > 0.6"
+        action: REVIEW
+
+      - name: review_access_anomaly
+        description: "Review when eBPF access pattern is anomalous"
+        priority: 4
+        condition: "access_risk > 0.7"
+        action: REVIEW
+
+      - name: allow_low_risk
+        description: "Allow when all risk signals are low"
+        priority: 5
+        condition: "final_risk < 0.4"
+        action: ALLOW

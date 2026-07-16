@@ -1,0 +1,88 @@
+# ─────────────────────────────────────────────────────────────────────
+# Sentinel — Docker Compose (Local Development Stack)
+#
+# Runs the complete Sentinel platform locally:
+#   - sentinel-worker:    Security inference pipeline + AI event receiver
+#   - prometheus:         Metrics store (scrapes sentinel-worker)
+#   - grafana:            Pre-provisioned dashboards
+#
+# Usage:
+#   docker compose up --build
+#   docker compose down
+#
+# Ports:
+#   9090  — AI Event Receiver (POST /events/ai)
+#   8000  — Prometheus metrics endpoint (sentinel-worker)
+#   9091  — Prometheus UI
+#   3000  — Grafana dashboards (admin/admin)
+# ─────────────────────────────────────────────────────────────────────
+
+services:
+
+  # ── Sentinel Security Worker ───────────────────────────────────────
+  sentinel-worker:
+    build:
+      context: .
+      dockerfile: deployment/docker/Dockerfile.worker
+    container_name: sentinel-worker
+    ports:
+      - "9090:9090"   # AI Event Receiver
+      - "8000:8000"   # Prometheus metrics
+    environment:
+      - SENTINEL_EBPF_SOURCE=file
+      - SENTINEL_EBPF_FILE_PATH=/app/data/runtime_raw_events.csv
+      - SENTINEL_RECEIVER_HOST=0.0.0.0
+      - SENTINEL_RECEIVER_PORT=9090
+      - SENTINEL_METRICS_PORT=8000
+      - SENTINEL_LOG_FORMAT=json
+      - SENTINEL_LOG_LEVEL=INFO
+      - SENTINEL_ENFORCEMENT_DRY_RUN=true
+    volumes:
+      - sentinel-telemetry:/var/run/sentinel
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9090/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  # ── Prometheus ─────────────────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    container_name: sentinel-prometheus
+    ports:
+      - "9091:9090"
+    volumes:
+      - ./deployment/docker/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.retention.time=7d"
+      - "--web.enable-lifecycle"
+    depends_on:
+      sentinel-worker:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ── Grafana ────────────────────────────────────────────────────────
+  grafana:
+    build:
+      context: .
+      dockerfile: deployment/docker/Dockerfile.grafana
+    container_name: sentinel-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+
+volumes:
+  sentinel-telemetry:
+    driver: local
+  prometheus-data:
+    driver: local

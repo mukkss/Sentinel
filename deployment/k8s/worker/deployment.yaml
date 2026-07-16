@@ -1,0 +1,107 @@
+# ─────────────────────────────────────────────────────────────────────
+# Sentinel Worker — Deployment
+#
+# Runs the security inference pipeline as a stateless Deployment.
+# Receives AI agent events on port 9090 and exposes Prometheus
+# metrics on port 8000.
+# ─────────────────────────────────────────────────────────────────────
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sentinel-worker
+  namespace: sentinel
+  labels:
+    app.kubernetes.io/name: sentinel-worker
+    app.kubernetes.io/component: worker
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: sentinel-worker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: sentinel-worker
+        app.kubernetes.io/component: worker
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: sentinel-worker
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+        - name: worker
+          image: sentinel-worker:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: receiver
+              containerPort: 9090
+              protocol: TCP
+            - name: metrics
+              containerPort: 8000
+              protocol: TCP
+          env:
+            - name: SENTINEL_EBPF_SOURCE
+              value: "file"
+            - name: SENTINEL_EBPF_FILE_PATH
+              value: "/var/run/sentinel/runtime_raw_events.csv"
+            - name: SENTINEL_RECEIVER_HOST
+              value: "0.0.0.0"
+            - name: SENTINEL_RECEIVER_PORT
+              value: "9090"
+            - name: SENTINEL_METRICS_PORT
+              value: "8000"
+            - name: SENTINEL_LOG_FORMAT
+              value: "json"
+            - name: SENTINEL_LOG_LEVEL
+              value: "INFO"
+            - name: SENTINEL_ENFORCEMENT_DRY_RUN
+              value: "false"
+            - name: SENTINEL_POLICY_RULES_PATH
+              value: "/etc/sentinel/config/policy_rules.yaml"
+            # Pod identity (Kubernetes Downward API)
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+          volumeMounts:
+            - name: config
+              mountPath: /etc/sentinel/config
+              readOnly: true
+            - name: telemetry
+              mountPath: /var/run/sentinel
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 2Gi
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: receiver
+            initialDelaySeconds: 15
+            periodSeconds: 30
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: receiver
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 3
+      volumes:
+        - name: config
+          configMap:
+            name: sentinel-config
+        - name: telemetry
+          emptyDir: {}

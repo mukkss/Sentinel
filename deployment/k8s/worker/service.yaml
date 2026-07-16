@@ -1,0 +1,27 @@
+# ─────────────────────────────────────────────────────────────────────
+# Sentinel Worker — ClusterIP Service
+#
+# Internal service for AI agents to submit events to the collector.
+# AI agent SDKs connect to: sentinel-worker.sentinel.svc.cluster.local:9090
+# ─────────────────────────────────────────────────────────────────────
+apiVersion: v1
+kind: Service
+metadata:
+  name: sentinel-worker
+  namespace: sentinel
+  labels:
+    app.kubernetes.io/name: sentinel-worker
+    app.kubernetes.io/component: worker
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: sentinel-worker
+  ports:
+    - name: receiver
+      port: 9090
+      targetPort: receiver
+      protocol: TCP
+    - name: metrics
+      port: 8000
+      targetPort: metrics
+      protocol: TCP
