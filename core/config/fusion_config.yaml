@@ -1,0 +1,30 @@
+# ─────────────────────────────────────────────────────────────────
+# Sentinel — Risk Fusion Configuration
+# ─────────────────────────────────────────────────────────────────
+# These weights control how access risk, AI risk, and data sensitivity
+# are combined into the final security score.
+#
+# All values can be overridden via environment variables:
+#   SENTINEL_FUSION_ACCESS_WEIGHT, SENTINEL_FUSION_AI_WEIGHT, etc.
+# ─────────────────────────────────────────────────────────────────
+
+risk_fusion:
+  # ── Fusion Weights (must sum to 1.0) ──────────────────────────
+  access_weight: 0.4          # Weight for eBPF access anomaly score
+  llm_weight: 0.4             # Weight for AI risk composite score
+  sensitivity_weight: 0.2     # Weight for retrieved data sensitivity
+
+  # ── Correlation Escalation ────────────────────────────────────
+  # When BOTH access_risk and ai_risk exceed the threshold,
+  # an additional bonus is added to the final score.
+  # This detects correlated attack patterns (e.g., anomalous access
+  # combined with suspicious prompts → likely coordinated exfiltration).
+  correlation_threshold: 0.7
+  correlation_bonus: 0.15
+
+  # ── Risk Level Thresholds ─────────────────────────────────────
+  # final_risk < low_threshold       → LOW
+  # low_threshold ≤ final_risk < high_threshold → MEDIUM
+  # final_risk ≥ high_threshold      → HIGH
+  low_threshold: 0.4
+  high_threshold: 0.7

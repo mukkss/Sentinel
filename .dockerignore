@@ -1,0 +1,53 @@
+# ─────────────────────────────────────────────────────────────────────
+# Sentinel — Docker Build Ignore
+# ─────────────────────────────────────────────────────────────────────
+
+# Virtual environments
+.venv/
+core/.venv/
+
+# Git
+.git/
+.gitignore
+
+# IDE / Editor
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Python caches
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+
+# uv lock file (not needed in container)
+uv.lock
+
+# Training data and notebooks (not needed at runtime)
+training/
+*.ipynb
+
+# MLflow database (model artifacts are copied separately)
+mlops/mlflow.db
+mlops/mlruns/
+mlops/docker-compose.yml
+mlops/start_mlflow.sh
+mlops/README.md
+
+# Validation scripts (dev-only)
+tests/integration/validate_*.py
+
+# Docker-in-Docker artifacts
+docker-compose.yml
+
+# Kubernetes manifests (not needed inside containers)
+k8s/
+
+# Misc
+dummp.py
+LICENSE
+*.md
