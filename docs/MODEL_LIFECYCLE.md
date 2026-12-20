@@ -114,7 +114,7 @@ Download failures (network errors, unknown repository) are not retried. They sto
 - (planned) Retries with exponential backoff for failed downloads.
 - (planned) Running the download in a Kubernetes init container. The Helm chart does not yet do this.
 
-Note: the engines read their model paths from `SENTINEL_ACCESS_MODEL_PATH` and `SENTINEL_LLM_BASELINE_PATH`. To use downloaded files, point those variables at `MODEL_CACHE_DIR`.
+Note: with `MODEL_PROVIDER=huggingface`, the worker uses the downloaded paths automatically. The engines load the verified files in `MODEL_CACHE_DIR`, and `SENTINEL_ACCESS_MODEL_PATH` and `SENTINEL_LLM_BASELINE_PATH` are not needed. With `MODEL_PROVIDER=local`, the engines read `SENTINEL_ACCESS_MODEL_PATH` and `SENTINEL_LLM_BASELINE_PATH` as before.
 
 ---
 

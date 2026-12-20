@@ -35,6 +35,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from dataclasses import replace
 from typing import Callable
 
 from config.settings import Settings, get_settings
@@ -86,8 +87,18 @@ class SecurityWorker:
         log_versions()
 
         # Fetch and verify Hugging Face model files before any engine loads them.
+        # The engines must load the verified cache files, not the configured defaults.
         if settings.models.model_provider == "huggingface":
-            ensure_models(settings.models)
+            downloaded = ensure_models(settings.models)
+            settings = replace(
+                settings,
+                models=replace(
+                    settings.models,
+                    access_model_path=str(downloaded["access_model"]),
+                    llm_baseline_path=str(downloaded["llm_baseline"]),
+                ),
+            )
+            self._settings = settings
 
         self._pipeline    = SecurityPipeline(settings)
         self._ebpf        = EBPFReader(settings)
