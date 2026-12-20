@@ -250,6 +250,7 @@ class EventCorrelator:
                 ai_event.process_name
                 or (window.processes[0] if window.processes else None)
             ),
+            process_pid=window.pids[0] if window.pids else None,
             # Source tracking
             has_ebpf=True,
             has_ai_metadata=True,
@@ -266,6 +267,7 @@ class EventCorrelator:
             event_count=window.event_count,
             hour=window.hour,
             process_name=window.processes[0] if window.processes else None,
+            process_pid=window.pids[0] if window.pids else None,
         )
 
     @staticmethod
