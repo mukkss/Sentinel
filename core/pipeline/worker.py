@@ -47,6 +47,7 @@ from models.verdict import SecurityVerdict
 from pipeline.processor import SecurityPipeline
 from pipeline.dispatcher import AlertDispatcher
 from utils.logging_utils import setup_logging
+from utils.versions import log_versions
 
 logger = logging.getLogger(__name__)
 
@@ -81,6 +82,7 @@ class SecurityWorker:
             level=self._settings.observability.log_level,
             log_format=self._settings.observability.log_format,
         )
+        log_versions()
 
         self._pipeline    = SecurityPipeline(settings)
         self._ebpf        = EBPFReader(settings)
