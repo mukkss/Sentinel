@@ -1,3 +1,3 @@
-from sentinel_sdk.client import SentinelInstrumentation
+from sentinel_sdk.client import SentinelInstrumentation, TelemetryClient
 
-__all__ = ["SentinelInstrumentation"]
+__all__ = ["SentinelInstrumentation", "TelemetryClient"]

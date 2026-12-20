@@ -74,13 +74,15 @@ class SentinelInstrumentation:
         retrieved_chunks: int = 0,
         retrieved_sensitivity: float = 0.0,
         output_length: int = 0,
+        agent_name: str | None = None,
     ) -> None:
         """
         Submit an AI event to Sentinel asynchronously.
         Does not block the caller; failures are silently logged.
+        agent_name overrides the constructor value for this call only.
         """
         payload = {
-            "agent_name": self.agent_name,
+            "agent_name": agent_name or self.agent_name,
             "model_name": self.model_name,
             "prompt": prompt,
             "retrieved_chunks": retrieved_chunks,
@@ -95,6 +97,26 @@ class SentinelInstrumentation:
         payload = {k: v for k, v in payload.items() if v is not None}
         
         self._executor.submit(self._send_payload, payload)
+
+    def track_event(
+        self,
+        agent_name: str | None = None,
+        prompt: str | None = None,
+        retrieved_chunks: int = 0,
+        retrieved_sensitivity: float = 0.0,
+        output_length: int = 0,
+    ) -> None:
+        """
+        Documented alias of report_event that also accepts a per-call agent name.
+        Falls back to the agent name given at construction time.
+        """
+        self.report_event(
+            prompt=prompt,
+            retrieved_chunks=retrieved_chunks,
+            retrieved_sensitivity=retrieved_sensitivity,
+            output_length=output_length,
+            agent_name=agent_name,
+        )
 
     def _send_payload(self, payload: dict[str, Any]) -> None:
         """Synchronously POST the payload (runs in background thread)."""
@@ -149,3 +171,7 @@ class SentinelInstrumentation:
     def shutdown(self, wait: bool = True) -> None:
         """Cleanly shutdown the background thread pool."""
         self._executor.shutdown(wait=wait)
+
+
+# Name used by the user-facing docs.
+TelemetryClient = SentinelInstrumentation
