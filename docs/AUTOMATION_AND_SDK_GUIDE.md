@@ -50,9 +50,11 @@ The CLI is defined in `core/cli/main.py` (Typer app `sentinel`). The root `pypro
 cd core && uv run python -m cli.main --help
 ```
 
-Top-level help (`sentinel --help`):
+The root `pyproject.toml` declares a `sentinel` console script, but the root project has no build backend, so a plain install does not create the command. Run the CLI with: `cd core && uv run python -m cli.main --help`
+
+Top-level help (a readable rendering of `python -m cli.main --help`):
 ```text
-Usage: sentinel [OPTIONS] COMMAND [ARGS]...
+Usage: python -m cli.main [OPTIONS] COMMAND [ARGS]...
 
 Sentinel — Runtime LLM Security Platform CLI
 

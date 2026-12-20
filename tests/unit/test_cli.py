@@ -205,3 +205,13 @@ def test_deploy_k8s_fails_when_helm_fails(tmp_path, monkeypatch):
         result = runner.invoke(app, ["deploy", "--k8s"])
     assert result.exit_code == 1
     assert "Failed to deploy Helm chart" in result.output
+
+
+def test_cli_init_never_overwrites_existing_sentinel_yaml(tmp_path):
+    target = tmp_path / "workspace"
+    target.mkdir()
+    existing = target / "sentinel.yaml"
+    existing.write_text("ORIGINAL")
+    result = runner.invoke(app, ["init", "-d", str(target)])
+    assert result.exit_code == 0
+    assert existing.read_text() == "ORIGINAL"
