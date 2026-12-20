@@ -48,6 +48,22 @@ def _env_float(key: str, default: float) -> float:
     return float(val) if val is not None else default
 
 
+def _parse_checksums(val: str | None) -> dict[str, str]:
+    """Parse "name=hex,name2=hex" into a dict. Malformed entries raise, so a typo cannot disable a check."""
+    checksums: dict[str, str] = {}
+    if not val:
+        return checksums
+    for entry in val.split(","):
+        entry = entry.strip()
+        if not entry:
+            continue
+        name, sep, digest = entry.partition("=")
+        if not sep or not name.strip() or not digest.strip():
+            raise ValueError(f"Invalid SENTINEL_MODEL_SHA256 entry: {entry!r} (expected name=sha256)")
+        checksums[name.strip()] = digest.strip().lower()
+    return checksums
+
+
 def _env_bool(key: str, default: bool) -> bool:
     val = _env(key)
     if val is None:
@@ -76,6 +92,10 @@ class ModelConfig:
     mlflow_tracking_uri: str | None = None
     access_model_registry_uri: str | None = None  # e.g. "models:/access-risk-model/Production"
     llm_baseline_registry_uri: str | None = None   # e.g. "models:/llm-baseline-model/Production"
+
+    # Expected SHA-256 per local model file, keyed by model name
+    # ("access_model", "llm_baseline"). Set via SENTINEL_MODEL_SHA256.
+    model_checksums: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -204,6 +224,7 @@ def load_settings() -> Settings:
         mlflow_tracking_uri=_env("MLFLOW_TRACKING_URI"),
         access_model_registry_uri=_env("SENTINEL_ACCESS_REGISTRY_URI"),
         llm_baseline_registry_uri=_env("SENTINEL_LLM_REGISTRY_URI"),
+        model_checksums=_parse_checksums(_env("SENTINEL_MODEL_SHA256")),
     )
 
     # ── Fusion Config ───────────────────────────────────────────────

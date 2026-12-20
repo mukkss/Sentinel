@@ -19,6 +19,7 @@ from pathlib import Path
 from config.settings import Settings
 from models.events import SecurityEvent
 from engines.base import BaseAccessEngine
+from models.integrity import ModelIntegrityError, check_model_file
 
 # Decision function score bounds used for normalization.
 # Isolation Forest: negative = anomalous, positive = normal
@@ -48,6 +49,7 @@ class AccessEngine(BaseAccessEngine):
         when provided (for production/Kubernetes), falls back to local path.
         """
         import logging
+        path = Path(settings.models.access_model_path)
         try:
             if settings.models.mlflow_tracking_uri:
                 mlflow.set_tracking_uri(settings.models.mlflow_tracking_uri)
@@ -55,12 +57,15 @@ class AccessEngine(BaseAccessEngine):
             if settings.models.access_model_registry_uri:
                 return mlflow.sklearn.load_model(settings.models.access_model_registry_uri)
 
-            path = Path(settings.models.access_model_path)
             if not path.exists():
                 logging.warning(f"Access model not found at {path}. Running in degraded mode (risk=0.0).")
                 return None
-                
+
+            # Integrity check must run before deserialization and must fail closed.
+            check_model_file("access_model", path, settings.models.model_checksums)
             return mlflow.sklearn.load_model(settings.models.access_model_path)
+        except ModelIntegrityError:
+            raise
         except Exception as e:
             logging.warning(f"Failed to load Access model: {e}. Running in degraded mode.")
             return None
