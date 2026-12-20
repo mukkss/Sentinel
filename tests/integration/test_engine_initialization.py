@@ -148,20 +148,3 @@ def test_settings():
     settings3 = reload_settings()
     assert settings3 is not settings, "reload_settings() should create new instance"
     print("  ✅ Settings reload")
-
-
-if __name__ == "__main__":
-    print("\n═══ Phase 0 Validation ═══\n")
-
-    print("1. SecurityEvent:")
-    test_security_event()
-
-    print("\n2. SecurityVerdict:")
-    test_security_verdict()
-
-    print("\n3. Settings:")
-    test_settings()
-
-    print("\n═══════════════════════════════════════")
-    print("  Phase 0 — All validations passed ✅")
-    print("═══════════════════════════════════════\n")

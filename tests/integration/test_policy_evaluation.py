@@ -95,32 +95,29 @@ def test_prometheus_metrics():
         namespace="compliance-prod",
     )
 
+    # The REGISTRY is process-global and other tests increment the same
+    # counters, so read each counter before and after the action and assert
+    # the delta rather than an absolute value.
+    counters = {
+        "events_total": ("sentinel_events_total", {"action": "BLOCK", "risk_level": "HIGH"}),
+        "policy_decisions": ("sentinel_policy_decisions_total", {"action": "BLOCK", "rule": "block_exfiltration_behavior"}),
+        "blocked_events": ("sentinel_blocked_events_total", {"rule": "block_exfiltration_behavior", "agent_name": "financial-rag-agent"}),
+        "exfil_total": ("sentinel_exfiltration_detected_total", {"namespace": "compliance-prod", "agent_name": "financial-rag-agent"}),
+    }
+
+    def _read(name, labels):
+        # get_sample_value returns None when the labelled series does not exist yet
+        return REGISTRY.get_sample_value(name, labels) or 0.0
+
+    before = {key: _read(name, labels) for key, (name, labels) in counters.items()}
+
     # Record metrics
     record_verdict_metrics(verdict, latency_seconds=0.042)
 
-    # Check metrics existence in Prometheus registry
-    m_events_total = REGISTRY.get_sample_value("sentinel_events_total", {"action": "BLOCK", "risk_level": "HIGH"})
-    m_policy_decisions = REGISTRY.get_sample_value("sentinel_policy_decisions_total", {"action": "BLOCK", "rule": "block_exfiltration_behavior"})
-    m_blocked_events = REGISTRY.get_sample_value("sentinel_blocked_events_total", {"rule": "block_exfiltration_behavior", "agent_name": "financial-rag-agent"})
-    m_exfil_total = REGISTRY.get_sample_value("sentinel_exfiltration_detected_total", {"namespace": "compliance-prod", "agent_name": "financial-rag-agent"})
+    after = {key: _read(name, labels) for key, (name, labels) in counters.items()}
 
-    assert m_events_total == 1.0, f"Expected 1.0, got {m_events_total}"
-    assert m_policy_decisions == 1.0, f"Expected 1.0, got {m_policy_decisions}"
-    assert m_blocked_events == 1.0, f"Expected 1.0, got {m_blocked_events}"
-    assert m_exfil_total == 1.0, f"Expected 1.0, got {m_exfil_total}"
+    for key in counters:
+        delta = after[key] - before[key]
+        assert delta == 1.0, f"{key}: expected delta 1.0, got {delta} (before={before[key]}, after={after[key]})"
 
     print("  ✅ Prometheus metrics correctly registered and populated on record_verdict_metrics call")
-
-
-if __name__ == "__main__":
-    print("\n═══ Phase 4 Validation ═══\n")
-
-    print("1. Structured JSON Logging:")
-    test_structured_logging()
-
-    print("\n2. Prometheus Metrics & Exporter:")
-    test_prometheus_metrics()
-
-    print("\n═══════════════════════════════════════")
-    print("  Phase 4 — All validations passed ✅")
-    print("═══════════════════════════════════════\n")

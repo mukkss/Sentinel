@@ -94,20 +94,3 @@ def test_sdk_integration():
         sentinel.shutdown()
         receiver.stop()
         print("  ✅ Cleanly shut down client and server")
-
-
-if __name__ == "__main__":
-    print("\n═══ Phase 3 Validation ═══\n")
-    
-    try:
-        import requests
-    except ImportError:
-        print("⚠️  'requests' library not found. The SDK requires it.")
-        print("   Install via: uv pip install requests")
-        sys.exit(1)
-        
-    test_sdk_integration()
-
-    print("\n═══════════════════════════════════════")
-    print("  Phase 3 — All validations passed ✅")
-    print("═══════════════════════════════════════\n")

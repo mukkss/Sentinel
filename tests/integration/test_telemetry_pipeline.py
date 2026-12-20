@@ -10,6 +10,11 @@ Tests are split into two tiers:
             Activate your venv first:  source ../.venv/bin/activate
 """
 
+import sys
+from pathlib import Path
+
+import pytest
+
 # Add core to sys.path
 core_dir = str(Path(__file__).parent.parent.parent / "core")
 sys.path.insert(0, core_dir)
@@ -136,6 +141,7 @@ def test_policy_engine():
 # Tier 2 — Full Pipeline (requires mlflow + sentence-transformers)
 # ─────────────────────────────────────────────────────────────────────
 
+@pytest.mark.requires_embed_model
 def test_full_pipeline():
     from pipeline.processor import SecurityPipeline
     from models.events import SecurityEvent
@@ -161,7 +167,7 @@ def test_full_pipeline():
         "agent_name":            "data-analyst-agent",
         "namespace":             "production",
     })
-    verdict = pipeline.process(event_high)
+    verdict = pipeline.process(event_high).verdict
 
     # Pipeline contract
     assert 0.0 <= verdict.final_risk <= 1.0, f"Risk out of range: {verdict.final_risk}"
@@ -202,7 +208,7 @@ def test_full_pipeline():
         "outbound_ratio":        0.1,
         "read_then_send":        0,
     })
-    verdict_low = pipeline.process(event_low)
+    verdict_low = pipeline.process(event_low).verdict
     assert verdict_low.final_risk < verdict.final_risk, \
         f"Low-risk ({verdict_low.final_risk:.4f}) must score below high-risk ({verdict.final_risk:.4f})"
     print(f"\n  ✅ SecurityPipeline — low-risk event")
@@ -217,38 +223,3 @@ def test_full_pipeline():
     assert log["action"] == verdict.action
     assert "ai_breakdown" in log    # BLOCK/REVIEW → include breakdown
     print(f"\n  ✅ SecurityVerdict serialization ({len(d)} fields in to_dict)")
-
-
-# ─────────────────────────────────────────────────────────────────────
-# Entry Point
-# ─────────────────────────────────────────────────────────────────────
-
-if __name__ == "__main__":
-    print("\n═══ Phase 1 Validation ═══\n")
-
-    # ── Tier 1: Always runnable ──────────────────────────────────────
-    print("TIER 1 — No ML Dependencies:\n")
-    print("1. FusionEngine:")
-    test_fusion_engine()
-
-    print("\n2. PolicyEngine:")
-    test_policy_engine()
-
-    # ── Tier 2: Requires venv + mlflow + sentence-transformers ───────
-    print("\nTIER 2 — Full Pipeline (requires venv):\n")
-    try:
-        print("3. SecurityPipeline (end-to-end):")
-        test_full_pipeline()
-        tier2_ok = True
-    except ModuleNotFoundError as e:
-        tier2_ok = False
-        print(f"\n  ⚠️  Skipped — ML dependency not installed: {e}")
-        print("     Activate your venv and re-run:")
-        print("     source ../.venv/bin/activate && python3 validate_phase1.py")
-
-    print("\n═══════════════════════════════════════")
-    if tier2_ok:
-        print("  Phase 1 — All validations passed ✅")
-    else:
-        print("  Phase 1 — Tier 1 passed ✅  |  Tier 2 skipped (no venv) ⚠️")
-    print("═══════════════════════════════════════\n")
