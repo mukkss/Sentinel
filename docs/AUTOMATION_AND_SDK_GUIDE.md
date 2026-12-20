@@ -44,6 +44,62 @@ docker compose up -d
 ### Kubernetes (Helm)
 See section 3 below.
 
+### Sentinel CLI (`sentinel`)
+The CLI is defined in `core/cli/main.py` (Typer app `sentinel`). The root `pyproject.toml` declares the `sentinel` console script (`cli.main:app`). From a checkout, run it with:
+```bash
+cd core && uv run python -m cli.main --help
+```
+
+The root `pyproject.toml` declares a `sentinel` console script, but the root project has no build backend, so a plain install does not create the command. Run the CLI with: `cd core && uv run python -m cli.main --help`
+
+Top-level help (a readable rendering of `python -m cli.main --help`):
+```text
+Usage: python -m cli.main [OPTIONS] COMMAND [ARGS]...
+
+Sentinel — Runtime LLM Security Platform CLI
+
+Options:
+  --help    Show this message and exit.
+
+Commands:
+  init     Initialize a new Sentinel local workspace (sentinel.yaml,
+           docker-compose.yml, policy/, config/, models/).
+  doctor   Check this host for Sentinel prerequisites (Python, Linux kernel,
+           BTF, Docker).
+  deploy   Deploy Sentinel automatically (Docker Compose or Kubernetes Helm
+           Chart).
+```
+
+#### `sentinel init`
+Creates `sentinel.yaml`, `docker-compose.yml`, `policy/rules.yaml`, and the `config/`, `policy/`, and `models/` directories. Existing files are left unchanged.
+
+| Option | Description |
+|---|---|
+| `-d, --dir <str>` | Target directory for workspace initialization (default: `.`) |
+
+#### `sentinel doctor`
+Checks the host and exits non-zero if a required check fails. Checks:
+- **Python**: version is 3.10 or newer (required).
+- **Linux Kernel**: version is 5.8 or newer (warning otherwise).
+- **BTF Support**: `/sys/kernel/btf/vmlinux` exists (warning otherwise).
+- **Docker Engine / Docker Daemon**: `docker` is on `PATH` and `docker info` succeeds (required).
+
+Options: `--help` only.
+
+#### `sentinel deploy`
+Deploys to one target. Passing both `--local` and `--k8s` exits with code 2.
+
+| Option | Description |
+|---|---|
+| `-l, --local` | Run `docker compose up -d` in the current directory (must contain `docker-compose.yml`, e.g. the repository root or a directory created by `sentinel init`). |
+| `-k, --k8s` | Run `helm upgrade --install sentinel ./deployment/helm/sentinel --namespace <ns> --create-namespace` from the repository root. |
+| `-n, --namespace <str>` | Kubernetes target namespace (default: `sentinel-system`) |
+
+```bash
+sentinel deploy --local
+sentinel deploy --k8s --namespace sentinel-system
+```
+
 ---
 
 ## ☸️ 3. Helm Chart Deployment

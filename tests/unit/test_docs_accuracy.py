@@ -14,17 +14,12 @@ GUIDES = [
 
 # Claims verified as FALSE or NOT_IMPLEMENTED against the code on main.
 FORBIDDEN = {
-    "sentinel init": "sentinel CLI is not implemented on main",
-    "sentinel doctor": "sentinel CLI is not implemented on main",
-    "sentinel deploy": "sentinel CLI is not implemented on main",
     "SIGKILL": "enforcement sends SIGTERM, and only when dry-run is off",
     "sentinel_verdicts_total": "metric does not exist; use sentinel_events_total",
     "sentinel_pipeline_latency_seconds": "metric is sentinel_processing_latency_seconds",
     "/api/v1/telemetry": "endpoint is POST /events/ai",
     'framework="langchain"': "track_event has no framework parameter",
     "policies:": "rules file top-level key is rules:",
-    "Sentinel CLI": "no sentinel CLI exists on main",
-    "sentinel` CLI": "no sentinel CLI exists on main",
     "`pipe`": "eBPF source modes are file, subprocess, binary_socket",
     "sidecar": "no sidecar exists in the chart or manifests",
     "Splunk": "no SIEM exporter is implemented",
