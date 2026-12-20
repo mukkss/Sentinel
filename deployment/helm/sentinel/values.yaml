@@ -33,13 +33,41 @@ models:
   cacheDir: "/app/models"
 
 policyRules: |
-  policies:
-    - name: allow_low_risk
-      condition: "final_risk < 0.4"
-      action: ALLOW
-    - name: review_elevated_ai_risk
-      condition: "ai_risk >= 0.75 and final_risk < 0.75"
-      action: REVIEW
-    - name: block_high_risk_exfiltration
-      condition: "access_risk >= 0.8 and ai_risk >= 0.6"
+  rules:
+
+    - name: block_exfiltration_behavior
+      priority: 1
+      condition:
+        behavior_risk: ">0.8"
       action: BLOCK
+
+    - name: block_sensitive_data_leak
+      priority: 2
+      condition:
+        prompt_risk: ">0.6"
+        context_risk: ">0.6"
+      action: BLOCK
+
+    - name: block_combined_attack
+      priority: 3
+      condition:
+        access_risk: ">0.7"
+        behavior_risk: ">0.6"
+      action: BLOCK
+
+    - name: review_suspicious_activity
+      priority: 4
+      condition:
+        prompt_risk: ">0.4"
+        context_risk: ">0.4"
+      action: REVIEW
+
+    - name: allow_safe
+      priority: 5
+      condition:
+        prompt_risk: "<0.3"
+        context_risk: "<0.3"
+        access_risk: "<0.3"
+      action: ALLOW
+
+  default_action: REVIEW

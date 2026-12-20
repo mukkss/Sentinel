@@ -56,7 +56,7 @@ This document describes how machine learning models in Sentinel are trained, tra
 
 During research and development, models are trained and tracked with MLflow:
 
-- **Access model**: A scikit-learn model for eBPF runtime anomaly detection, trained in `training/notebooks/RunTime_model.ipynb`. Parameters, metrics, and the sklearn model are logged to MLflow.
+- **Access model**: A scikit-learn model for eBPF runtime anomaly detection, trained offline in a notebook that is not part of this repository. Parameters, metrics, and the sklearn model are logged to MLflow.
 - **AI baseline**: A centroid vector (numpy) of semantically benign prompt embeddings, computed with the sentence-embedding model `all-MiniLM-L6-v2` (`SENTINEL_EMBED_MODEL`). It is loaded at runtime with `joblib` from `models/llm_baseline.pkl`.
 - **MLflow tracking server**: Defined in `mlops/docker-compose.yml` (image `ghcr.io/mlflow/mlflow`, port 5000, SQLite backend at `mlops/mlflow.db`).
 

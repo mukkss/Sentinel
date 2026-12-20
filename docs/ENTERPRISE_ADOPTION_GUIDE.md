@@ -113,7 +113,7 @@ helm upgrade --install sentinel ./deployment/helm/sentinel \
   --create-namespace
 ```
 
-Alternatively, deploy using the Sentinel CLI:
+Alternatively, deploy with Helm directly:
 ```bash
 helm upgrade --install sentinel ./deployment/helm/sentinel -n sentinel-system --create-namespace
 ```
@@ -136,7 +136,7 @@ image:
     pullPolicy: IfNotPresent
 
 enforcement:
-  dryRun: true  # Set to false to enable active process termination & isolation
+  dryRun: true  # Set to false to enable process termination (SIGTERM). Pod isolation is not yet implemented.
   protectedNamespaces: "kube-system,sentinel-system,monitoring"
 
 service:

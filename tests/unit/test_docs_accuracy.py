@@ -23,6 +23,8 @@ FORBIDDEN = {
     "/api/v1/telemetry": "endpoint is POST /events/ai",
     'framework="langchain"': "track_event has no framework parameter",
     "policies:": "rules file top-level key is rules:",
+    "Sentinel CLI": "no sentinel CLI exists on main",
+    "`pipe`": "eBPF source modes are file, subprocess, binary_socket",
     "sidecar": "no sidecar exists in the chart or manifests",
     "Splunk": "no SIEM exporter is implemented",
     "Datadog": "no SIEM exporter is implemented",

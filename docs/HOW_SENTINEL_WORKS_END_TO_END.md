@@ -126,7 +126,7 @@ The **Application Developer** writes and maintains the LLM application or AI age
    - The Python prototype collector writes structured event rows to `data/runtime_raw_events.csv`, relative to the project root.
    - The worker reads that file when `SENTINEL_EBPF_SOURCE=file`, which is the default.
    - `EBPFReader` aggregates events into `EBPFWindow` feature vectors.
-2. **Opt-in: Unix socket**: Setting the source mode to the socket transport makes the worker read events from a Unix socket instead of the CSV file. This mode is available on `main` but is not the default.
+2. **Opt-in: Unix socket**: Setting `SENTINEL_EBPF_SOURCE=binary_socket` makes the worker read events from a Unix socket instead of the CSV file. This mode is available on `main` but is not the default.
 3. **Not on `main`: native libbpf / C++ loader**: The compiled C++ libbpf loader and its direct BPF ring-buffer path are **not merged**. They exist only on the unmerged branch `feature/libbpf-migration`. Do not deploy against them from `main`.
 
 ---
