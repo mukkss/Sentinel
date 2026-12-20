@@ -295,10 +295,13 @@ def test_worker_replay():
     print(f"  ✅ Worker processed {stats['events_processed']} events")
     print(f"     ALLOW={stats['verdicts_allow']} | REVIEW={stats['verdicts_review']} | BLOCK={stats['verdicts_block']}")
 
+    # The injected AI event must yield at least one verdict; the schema
+    # checks below must never be skipped silently.
+    assert verdicts, "Worker produced no verdicts — expected at least one from the replay + injected AI event"
+
     # Verify verdict structure is correct
-    if verdicts:
-        v = verdicts[0]
-        assert 0.0 <= v.final_risk <= 1.0
-        assert v.action in ("ALLOW", "REVIEW", "BLOCK")
-        assert v.ai_breakdown is not None
-        print(f"  ✅ Verdict schema valid — first verdict: {v.action} (risk={v.final_risk:.3f})")
+    v = verdicts[0]
+    assert 0.0 <= v.final_risk <= 1.0
+    assert v.action in ("ALLOW", "REVIEW", "BLOCK")
+    assert v.ai_breakdown is not None
+    print(f"  ✅ Verdict schema valid — first verdict: {v.action} (risk={v.final_risk:.3f})")
