@@ -149,12 +149,6 @@ def test_replay_skips_malformed_rows_and_keeps_good_ones(tmp_path):
     assert window.event_count == 1
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="BUG: short CSV row -> int(None) TypeError not caught in _parse_csv_row; "
-           "reader thread dies. Remove this marker once _parse_csv_row catches it.",
-)
 def test_replay_of_short_row_does_not_crash_reader_thread(tmp_path):
     """A row missing trailing columns must be skipped like other malformed rows.
 
@@ -176,3 +170,27 @@ def test_replay_of_short_row_does_not_crash_reader_thread(tmp_path):
 
     assert window is not None
     assert window.ebpf_send_bytes == 250
+
+
+def test_csv_row_with_extra_unknown_columns_still_parses(tmp_path):
+    """Extra trailing columns beyond the header must be ignored, not break parsing.
+
+    DictReader stores surplus values under the None key; the parser reads only
+    the named columns, so the event must come out identical to a clean row.
+    """
+    csv_path = tmp_path / "raw.csv"
+    csv_path.write_text(
+        ",".join(CSV_HEADER) + ",extra_col\n"
+        "2026-01-01T12:00:00+00:00,python3,4242,SEND,250,unexpected\n"
+    )
+    reader = make_reader(csv_path)
+
+    with open(csv_path, newline="") as f:
+        row = next(csv.DictReader(f))
+    event = reader._parse_csv_row(row)
+
+    assert event is not None
+    assert event.process == "python3"
+    assert event.pid == 4242
+    assert event.event_type == "SEND"
+    assert event.bytes_count == 250

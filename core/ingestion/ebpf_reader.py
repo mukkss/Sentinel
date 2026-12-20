@@ -247,9 +247,17 @@ class EBPFReader:
             for row in self._tail_rows(f, reader, replay):
                 if self._stop.is_set():
                     break
-                event = self._parse_csv_row(row)
-                if event:
-                    self._ingest(event)
+                try:
+                    event = self._parse_csv_row(row, reader.line_num)
+                    if event:
+                        self._ingest(event)
+                except Exception as e:  # one bad row must never kill the reader thread
+                    logging.warning(
+                        "Skipping eBPF CSV line %d: unexpected error: %s",
+                        reader.line_num, e,
+                    )
+
+        self.flush_current()
 
         self.flush_current()
 
@@ -268,7 +276,7 @@ class EBPFReader:
             else:
                 time.sleep(0.05)  # Poll for new rows at 20 Hz
 
-    def _parse_csv_row(self, row: dict) -> EBPFRawEvent | None:
+    def _parse_csv_row(self, row: dict, line_num: int | None = None) -> EBPFRawEvent | None:
         try:
             ts_str = row["timestamp"]
             # Handle both naive and aware ISO timestamps
@@ -282,7 +290,12 @@ class EBPFReader:
                 event_type=row["event_type"],
                 bytes_count=int(row["bytes"]),
             )
-        except (KeyError, ValueError):
+        except (KeyError, TypeError, ValueError) as e:
+            # TypeError: a short row yields None for missing trailing fields
+            logging.warning(
+                "Skipping malformed eBPF CSV line %s: %s",
+                line_num if line_num is not None else "?", e,
+            )
             return None
 
     # ── Source: Subprocess (bpftrace) ─────────────────────────────────
