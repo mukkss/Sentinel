@@ -32,7 +32,7 @@ from engines.fusion_engine import FusionEngine
 from engines.policy_engine import PolicyEngine
 from engines.egress_monitor import EgressFinding, EgressMonitor
 from engines.enforcement_engine import EnforcementEngine
-from metrics.prometheus import egress_unapproved_total
+from metrics.prometheus import record_egress_unapproved
 from models.events import SecurityEvent
 from models.enforcement import EnforcementResult
 from models.verdict import SecurityVerdict
@@ -175,7 +175,7 @@ class SecurityPipeline:
             )
             if finding is not None:
                 findings.append(finding)
-                egress_unapproved_total.labels(agent=agent).inc()
+                record_egress_unapproved(agent)
         return findings
 
     def _build_policy_scores(

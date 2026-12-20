@@ -5,8 +5,10 @@ SecurityPipeline.process() egress check (verdict unchanged), and the
 sentinel_egress_unapproved_total metric.
 """
 
+import dataclasses
 import os
 import sys
+from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -111,6 +113,36 @@ def _findings_metric(agent: str) -> float:
     ) or 0.0
 
 
+_VOLATILE_KEYS = {"event_id", "timestamp", "total_execution_time_ms", "execution_time_ms"}
+
+
+def _strip_volatile(obj):
+    """Recursively drop per-run identifiers and wall-clock fields."""
+    if isinstance(obj, dict):
+        # Audit record targets are freshly generated UUIDs on every run.
+        volatile = set(_VOLATILE_KEYS)
+        if obj.get("target_type") == "audit":
+            volatile.add("target_id")
+        return {
+            k: _strip_volatile(v)
+            for k, v in obj.items()
+            if k not in volatile and not k.endswith("_timestamp")
+        }
+    if isinstance(obj, (list, tuple)):
+        return [_strip_volatile(v) for v in obj]
+    return obj
+
+
+def _verdict_view(verdict) -> dict:
+    return _strip_volatile(dataclasses.asdict(verdict))
+
+
+def _enforcement_view(enforcement) -> dict:
+    view = _strip_volatile(dataclasses.asdict(enforcement))
+    view["actions_taken"] = [a.value if hasattr(a, "value") else a for a in enforcement.actions_taken]
+    return view
+
+
 def test_processor_counts_unapproved_destinations_and_verdict_unchanged(monkeypatch):
     pipeline = _pipeline(monkeypatch, "api.openai.com")
     before_metric = _findings_metric("financial-bot")
@@ -122,9 +154,22 @@ def test_processor_counts_unapproved_destinations_and_verdict_unchanged(monkeypa
     assert _findings_metric("financial-bot") == before_metric + 1
 
     baseline = pipeline.process(_event())
-    assert with_dest.verdict.action == baseline.verdict.action
-    assert with_dest.verdict.triggered_rule == baseline.verdict.triggered_rule
-    assert with_dest.verdict.final_risk == pytest.approx(baseline.verdict.final_risk)
+    assert _verdict_view(with_dest.verdict) == _verdict_view(baseline.verdict)
+    assert _enforcement_view(with_dest.enforcement) == _enforcement_view(baseline.enforcement)
+
+
+def test_pipeline_result_has_one_finding_per_unapproved_destination(monkeypatch):
+    pipeline = _pipeline(monkeypatch, "api.openai.com")
+
+    result = pipeline.process(
+        _event(destinations=["api.openai.com", "evil-a.example.com", "evil-b.example.com"])
+    )
+
+    assert [f.destination_host for f in result.egress_findings] == [
+        "evil-a.example.com",
+        "evil-b.example.com",
+    ]
+    assert all(f.agent_name == "financial-bot" for f in result.egress_findings)
 
 
 def test_empty_allowlist_produces_no_findings_and_no_metric_change(monkeypatch):
@@ -162,3 +207,95 @@ def test_correlator_carries_destinations_into_security_event():
     )
     event = EventCorrelator._ai_only_event(ai)
     assert event.destinations == ["api.openai.com"]
+
+
+def test_merged_event_carries_destinations():
+    from ingestion.correlator import EventCorrelator
+    from ingestion.ebpf_reader import EBPFWindow
+    from ingestion.telemetry_receiver import TelemetryEvent
+
+    window = EBPFWindow(window_id=1, window_start=datetime.now(timezone.utc))
+    ai = TelemetryEvent(
+        event_id="e2",
+        timestamp=datetime.now(timezone.utc),
+        agent_name="merge-bot",
+        destinations=["api.openai.com", "evil.example.com"],
+    )
+    event = EventCorrelator._merged_event(window, ai)
+    assert event.destinations == ["api.openai.com", "evil.example.com"]
+
+
+# ── f. Input bounds on POST /events/ai ───────────────────────────────
+
+def test_receiver_rejects_more_than_50_destinations(receiver_and_client):
+    receiver, client = receiver_and_client
+    resp = client.post(
+        "/events/ai",
+        json={"agent_name": "rag-bot", "destinations": [f"h{i}.example.com" for i in range(51)]},
+    )
+    assert resp.status_code == 422
+
+
+def test_receiver_rejects_destination_longer_than_253_chars(receiver_and_client):
+    receiver, client = receiver_and_client
+    resp = client.post(
+        "/events/ai",
+        json={"agent_name": "rag-bot", "destinations": ["a" * 254]},
+    )
+    assert resp.status_code == 422
+
+
+def test_receiver_accepts_50_short_destinations(receiver_and_client):
+    receiver, client = receiver_and_client
+    resp = client.post(
+        "/events/ai",
+        json={"agent_name": "rag-bot", "destinations": [f"h{i}.example.com" for i in range(50)]},
+    )
+    assert resp.status_code == 202
+
+
+# ── g. Metric label cardinality ──────────────────────────────────────
+
+@pytest.fixture
+def fresh_label_set(monkeypatch):
+    import metrics.prometheus as prom
+
+    monkeypatch.setattr(prom, "_egress_agent_labels", set())
+    return prom
+
+
+def test_agent_label_overflow_after_100_distinct_names_goes_to_other(fresh_label_set):
+    prom = fresh_label_set
+    before_other = _findings_metric("other")
+    for i in range(101):
+        prom.record_egress_unapproved(f"card-agent-{i}")
+
+    assert _findings_metric("card-agent-0") == 1.0
+    assert _findings_metric("card-agent-99") == 1.0
+    assert _findings_metric("card-agent-100") == 0.0
+    assert _findings_metric("other") == before_other + 1
+
+
+def test_known_agent_keeps_own_label_after_cap_reached(fresh_label_set):
+    prom = fresh_label_set
+    for i in range(100):
+        prom.record_egress_unapproved(f"keep-agent-{i}")
+    prom.record_egress_unapproved("overflow-agent")
+    before_known = _findings_metric("keep-agent-7")
+    before_other = _findings_metric("other")
+
+    prom.record_egress_unapproved("keep-agent-7")
+
+    assert _findings_metric("keep-agent-7") == before_known + 1
+    assert _findings_metric("other") == before_other
+
+
+@pytest.mark.parametrize("empty", [None, ""])
+def test_empty_agent_name_maps_to_unknown(fresh_label_set, empty):
+    prom = fresh_label_set
+    before = _findings_metric("unknown")
+
+    prom.record_egress_unapproved(empty)
+
+    assert _findings_metric("unknown") == before + 1
+    assert prom._egress_agent_labels == set()

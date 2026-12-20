@@ -28,13 +28,17 @@ import threading
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any
+from typing import Annotated, Any
 
 from config.settings import Settings
 from fastapi import Depends, Header, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
+
+# Bounds on client-supplied destination lists (untrusted input).
+MAX_DESTINATIONS = 50
+MAX_DESTINATION_LENGTH = 253   # DNS name maximum
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -95,7 +99,9 @@ class TelemetryEventRequest(BaseModel):
     container_name: str | None = None
     process_name: str | None = None
     metadata: dict[str, Any] | None = None
-    destinations: list[str] = []
+    destinations: list[
+        Annotated[str, Field(max_length=MAX_DESTINATION_LENGTH)]
+    ] = Field(default_factory=list, max_length=MAX_DESTINATIONS)
 
 
 # Backward compatibility alias

@@ -48,6 +48,11 @@ egress_unapproved_total = Counter(
     ["agent"]
 )
 
+# Cap on distinct agent label values for egress metrics. The agent name is
+# client-controlled, so unbounded names would grow Prometheus series without limit.
+MAX_EGRESS_AGENT_LABELS = 100
+_egress_agent_labels: set[str] = set()
+
 # Histograms (Risk score distributions)
 final_risk = Histogram(
     "sentinel_final_risk",
@@ -127,3 +132,21 @@ def record_verdict_metrics(verdict: SecurityVerdict, latency_seconds: float | No
     # Record pipeline latency if provided
     if latency_seconds is not None:
         processing_latency_seconds.observe(latency_seconds)
+
+
+def record_egress_unapproved(agent_name: str | None) -> None:
+    """
+    Increment sentinel_egress_unapproved_total for one unapproved destination.
+    The first MAX_EGRESS_AGENT_LABELS distinct agent names keep their own label;
+    later names are recorded under "other". Empty or missing names become "unknown".
+    """
+    if not agent_name:
+        label = "unknown"
+    elif agent_name in _egress_agent_labels:
+        label = agent_name
+    elif len(_egress_agent_labels) < MAX_EGRESS_AGENT_LABELS:
+        _egress_agent_labels.add(agent_name)
+        label = agent_name
+    else:
+        label = "other"
+    egress_unapproved_total.labels(agent=label).inc()
