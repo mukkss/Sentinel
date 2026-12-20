@@ -62,7 +62,7 @@ ENV PATH="/app/.venv/bin:$PATH" \
     SENTINEL_METRICS_PORT="8000" \
     SENTINEL_LOG_FORMAT="json" \
     SENTINEL_LOG_LEVEL="INFO" \
-    SENTINEL_ENFORCEMENT_DRY_RUN="false"
+    SENTINEL_ENFORCEMENT_DRY_RUN="true"
 
 # Expose the AI event receiver and Prometheus metrics ports
 EXPOSE 9090 8000

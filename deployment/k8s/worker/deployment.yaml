@@ -60,7 +60,7 @@ spec:
             - name: SENTINEL_LOG_LEVEL
               value: "INFO"
             - name: SENTINEL_ENFORCEMENT_DRY_RUN
-              value: "false"
+              value: "true"
             - name: SENTINEL_POLICY_RULES_PATH
               value: "/etc/sentinel/config/policy_rules.yaml"
             # Pod identity (Kubernetes Downward API)

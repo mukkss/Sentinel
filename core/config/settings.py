@@ -145,7 +145,7 @@ class IngestConfig:
 @dataclass(frozen=True)
 class EnforcementConfig:
     """Safety and enforcement settings."""
-    dry_run: bool = False
+    dry_run: bool = True
     protected_namespaces: list[str] = field(default_factory=lambda: ["kube-system", "sentinel-system"])
     protected_pids: list[int] = field(default_factory=lambda: [1])
     allow_destructive_actions: bool = True
@@ -257,7 +257,7 @@ def load_settings() -> Settings:
     protected_pids_str = _env("SENTINEL_PROTECTED_PIDS", "1")
 
     enforcement = EnforcementConfig(
-        dry_run=_env_bool("SENTINEL_ENFORCEMENT_DRY_RUN", False),
+        dry_run=_env_bool("SENTINEL_ENFORCEMENT_DRY_RUN", True),
         protected_namespaces=_parse_list(protected_namespaces_str),
         protected_pids=[int(p) for p in _parse_list(protected_pids_str) if p.isdigit()],
         allow_destructive_actions=_env_bool("SENTINEL_ALLOW_DESTRUCTIVE", True),
