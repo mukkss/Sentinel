@@ -1,0 +1,92 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "sentinel.fullname" . }}-worker
+  labels:
+    {{- include "sentinel.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: {{ include "sentinel.fullname" . }}-worker
+  template:
+    metadata:
+      labels:
+        app: {{ include "sentinel.fullname" . }}-worker
+    spec:
+      containers:
+      - name: worker
+        image: "{{ .Values.image.worker.repository }}:{{ .Values.image.worker.tag }}"
+        imagePullPolicy: {{ .Values.image.worker.pullPolicy }}
+        ports:
+        - containerPort: {{ .Values.service.telemetryPort }}
+          name: telemetry
+        - containerPort: {{ .Values.service.metricsPort }}
+          name: metrics
+        env:
+        - name: SENTINEL_ENFORCEMENT_DRY_RUN
+          value: {{ .Values.enforcement.dryRun | quote }}
+        - name: SENTINEL_PROTECTED_NAMESPACES
+          value: {{ .Values.enforcement.protectedNamespaces | quote }}
+        - name: MODEL_PROVIDER
+          value: {{ .Values.models.provider | quote }}
+        - name: HF_REPO
+          value: {{ .Values.models.hfRepo | quote }}
+        - name: HF_REVISION
+          value: {{ .Values.models.hfRevision | quote }}
+        - name: MODEL_CACHE_DIR
+          value: {{ .Values.models.cacheDir | quote }}
+        {{- if .Values.telemetry.existingSecret }}
+        - name: SENTINEL_TELEMETRY_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.telemetry.existingSecret | quote }}
+              key: {{ .Values.telemetry.existingSecretKey | quote }}
+        {{- end }}
+        volumeMounts:
+        - name: policy-config
+          mountPath: /app/core/config/rules.yaml
+          subPath: rules.yaml
+        - name: socket-dir
+          mountPath: /var/run/sentinel
+      volumes:
+      - name: policy-config
+        configMap:
+          name: {{ include "sentinel.fullname" . }}-policy-rules
+      - name: socket-dir
+        emptyDir: {}
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: {{ include "sentinel.fullname" . }}-ebpf-collector
+  labels:
+    {{- include "sentinel.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      app: {{ include "sentinel.fullname" . }}-ebpf-collector
+  template:
+    metadata:
+      labels:
+        app: {{ include "sentinel.fullname" . }}-ebpf-collector
+    spec:
+      hostPID: true
+      containers:
+      - name: ebpf-collector
+        image: "{{ .Values.image.ebpfCollector.repository }}:{{ .Values.image.ebpfCollector.tag }}"
+        imagePullPolicy: {{ .Values.image.ebpfCollector.pullPolicy }}
+        securityContext:
+          privileged: true
+        volumeMounts:
+        - name: sys-debug
+          mountPath: /sys/kernel/debug
+        - name: socket-dir
+          mountPath: /var/run/sentinel
+      volumes:
+      - name: sys-debug
+        hostPath:
+          path: /sys/kernel/debug
+      - name: socket-dir
+        hostPath:
+          path: /var/run/sentinel

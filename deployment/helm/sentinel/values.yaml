@@ -1,0 +1,45 @@
+replicaCount: 2
+
+image:
+  worker:
+    repository: sentinel-core
+    tag: latest
+    pullPolicy: IfNotPresent
+  ebpfCollector:
+    repository: sentinel-ebpf-collector
+    tag: latest
+    pullPolicy: IfNotPresent
+
+enforcement:
+  dryRun: true
+  protectedNamespaces: "kube-system,sentinel-system"
+
+service:
+  type: ClusterIP
+  telemetryPort: 9090
+  metricsPort: 8000
+
+# Optional telemetry bearer token. Set existingSecret to the name of a
+# Kubernetes Secret that holds the token under existingSecretKey.
+telemetry:
+  existingSecret: ""
+  existingSecretKey: "token"
+
+# Model distribution configuration
+models:
+  provider: "huggingface"
+  hfRepo: "mukkss/sentinel-models"
+  hfRevision: "main"
+  cacheDir: "/app/models"
+
+policyRules: |
+  policies:
+    - name: allow_low_risk
+      condition: "final_risk < 0.4"
+      action: ALLOW
+    - name: review_elevated_ai_risk
+      condition: "ai_risk >= 0.75 and final_risk < 0.75"
+      action: REVIEW
+    - name: block_high_risk_exfiltration
+      condition: "access_risk >= 0.8 and ai_risk >= 0.6"
+      action: BLOCK
