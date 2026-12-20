@@ -97,6 +97,15 @@ class ModelConfig:
     # ("access_model", "llm_baseline"). Set via SENTINEL_MODEL_SHA256.
     model_checksums: dict[str, str] = field(default_factory=dict)
 
+    # Model distribution from Hugging Face Hub. "local" (default) uses files already on disk.
+    model_provider: str = "local"                  # "huggingface" or "local"
+    hf_repo: str = ""                              # Hub repository ID
+    hf_revision: str = "main"                      # Branch or tag on the Hub
+    model_cache_dir: str = ""                      # Directory for downloaded, verified files
+    # Permit files without a configured SHA-256 to be downloaded (logged as a warning).
+    # Default false: unverified model files are refused.
+    model_allow_unverified: bool = False
+
 
 @dataclass(frozen=True)
 class FusionConfig:
@@ -234,6 +243,11 @@ def load_settings() -> Settings:
         access_model_registry_uri=_env("SENTINEL_ACCESS_REGISTRY_URI"),
         llm_baseline_registry_uri=_env("SENTINEL_LLM_REGISTRY_URI"),
         model_checksums=_parse_checksums(_env("SENTINEL_MODEL_SHA256")),
+        model_provider=(_env("MODEL_PROVIDER", "local") or "local").lower(),
+        hf_repo=_env("HF_REPO", "mukkss/sentinel-models"),
+        hf_revision=_env("HF_REVISION", "main"),
+        model_cache_dir=_env("MODEL_CACHE_DIR", str(PROJECT_ROOT / "models")),
+        model_allow_unverified=_env_bool("SENTINEL_MODEL_ALLOW_UNVERIFIED", False),
     )
 
     # ── Fusion Config ───────────────────────────────────────────────

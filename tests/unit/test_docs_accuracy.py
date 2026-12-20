@@ -24,8 +24,6 @@ FORBIDDEN = {
     "sidecar": "no sidecar exists in the chart or manifests",
     "Splunk": "no SIEM exporter is implemented",
     "Datadog": "no SIEM exporter is implemented",
-    "huggingface_hub": "no Hugging Face download code exists on main",
-    "hf_hub_download": "no Hugging Face download code exists on main",
 }
 
 

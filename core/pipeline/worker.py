@@ -35,6 +35,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from dataclasses import replace
 from typing import Callable
 
 from config.settings import Settings, get_settings
@@ -43,6 +44,7 @@ from ingestion.telemetry_receiver import TelemetryReceiver, TelemetryEvent
 from ingestion.correlator import EventCorrelator
 from metrics.prometheus import start_metrics_server
 from models.events import SecurityEvent
+from models.model_downloader import ensure_models
 from models.verdict import SecurityVerdict
 from pipeline.processor import SecurityPipeline
 from pipeline.dispatcher import AlertDispatcher
@@ -83,6 +85,20 @@ class SecurityWorker:
             log_format=self._settings.observability.log_format,
         )
         log_versions()
+
+        # Fetch and verify Hugging Face model files before any engine loads them.
+        # The engines must load the verified cache files, not the configured defaults.
+        if settings.models.model_provider == "huggingface":
+            downloaded = ensure_models(settings.models)
+            settings = replace(
+                settings,
+                models=replace(
+                    settings.models,
+                    access_model_path=str(downloaded["access_model"]),
+                    llm_baseline_path=str(downloaded["llm_baseline"]),
+                ),
+            )
+            self._settings = settings
 
         self._pipeline    = SecurityPipeline(settings)
         self._ebpf        = EBPFReader(settings)

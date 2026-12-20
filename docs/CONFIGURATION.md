@@ -39,6 +39,11 @@ Type notes: `bool` accepts `1`, `true` or `yes` (case-insensitive) as true; any 
 | `SENTINEL_ACCESS_REGISTRY_URI` | unset (`None`) | URI, optional | Registry URI for the access model, e.g. `models:/access-risk-model/Production`. |
 | `SENTINEL_LLM_REGISTRY_URI` | unset (`None`) | URI, optional | Registry URI for the LLM baseline, e.g. `models:/llm-baseline-model/Production`. |
 | `SENTINEL_MODEL_SHA256` | empty (no checks) | `name=hex,name2=hex` | Expected SHA-256 per local model file, keyed by `access_model` and `llm_baseline`. Hex is lowercased. A malformed entry raises an error at startup. |
+| `MODEL_PROVIDER` | `local` | `local` or `huggingface` | `huggingface` makes the worker download the model files from Hugging Face Hub into `MODEL_CACHE_DIR` at startup, verifying each against `SENTINEL_MODEL_SHA256`. `local` downloads nothing and does not need `huggingface_hub`. |
+| `HF_REPO` | `mukkss/sentinel-models` | Hub repository ID | Repository the model files are downloaded from when `MODEL_PROVIDER=huggingface`. |
+| `HF_REVISION` | `main` | branch, tag or commit | Revision of `HF_REPO` to download. |
+| `MODEL_CACHE_DIR` | `<PROJECT_ROOT>/models` | directory path | Where downloaded, verified model files are placed. |
+| `SENTINEL_MODEL_ALLOW_UNVERIFIED` | `false` | bool | When `true`, a model file with no `SENTINEL_MODEL_SHA256` entry is downloaded anyway, with a warning. When `false` (default), that download is refused and startup fails. Use only for development. |
 
 ## Enforcement (safety)
 

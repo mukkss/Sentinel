@@ -26,6 +26,11 @@ dependencies = [
 [tool.uv.sources]
 sentinel-sdk = { workspace = true }
 
+[project.optional-dependencies]
+hf = [
+    "huggingface-hub>=0.20.0",
+]
+
 [dependency-groups]
 dev = [
     "pytest>=8.0.0",

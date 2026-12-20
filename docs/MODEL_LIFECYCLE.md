@@ -32,7 +32,7 @@ This document describes how machine learning models in Sentinel are trained, tra
 │                       mukkss/sentinel-models                                │
 └────────────────────────────────────────────────┬────────────────────────────┘
                                                  │
-                                                 │ Download at startup (planned)
+                                                 │ Download at startup (MODEL_PROVIDER=huggingface)
                                                  ▼
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │                             PRODUCTION RUNTIME                              │
@@ -95,14 +95,26 @@ When the worker starts:
 3. **Integrity check (optional)**: If `SENTINEL_MODEL_SHA256` is set, each model's SHA-256 is compared with the configured value. The format is `name=hex,name2=hex` (names such as `access_model` and `llm_baseline`). A mismatch refuses to load the model (fail closed). A model with no configured checksum loads with a WARNING.
 4. **Embedding model**: `AIRiskEngine` loads the sentence-embedding model named by `SENTINEL_EMBED_MODEL`.
 
+### Implemented: Hugging Face download (`MODEL_PROVIDER=huggingface`)
+
+When `MODEL_PROVIDER=huggingface`, `SecurityWorker` calls `ensure_models()` (`core/models/model_downloader.py`) before any engine loads. The default is `local`, which downloads nothing and does not need `huggingface_hub`.
+
+- Each file (`access_model.joblib`, `llm_baseline.joblib`) is fetched with `hf_hub_download` from `HF_REPO` at `HF_REVISION` and placed in `MODEL_CACHE_DIR`.
+- **Checksum rule:** every downloaded file is verified against its `SENTINEL_MODEL_SHA256` entry before it is moved to its final path. The download goes to a temporary `.part` name and reaches the final name only through `os.replace`, so a half-verified file is never left there.
+- **Fail closed:**
+  - A checksum mismatch deletes the downloaded file and raises `ModelIntegrityError`. Startup stops.
+  - A file with no configured checksum is refused by default. The worker logs an error and raises `ModelIntegrityError`. Set `SENTINEL_MODEL_ALLOW_UNVERIFIED=true` to accept such files, which are then downloaded with a warning.
+- **Cache:** a file already in `MODEL_CACHE_DIR` that passes verification is not downloaded again. A cached file that fails verification is deleted and downloaded again.
+- `huggingface_hub` is an optional extra (`pip install 'sentinel[hf]'`), imported only when a download is needed.
+
+Download failures (network errors, unknown repository) are not retried. They stop startup.
+
 ### Planned (not yet in repository)
 
-> Automatic download from Hugging Face is not implemented. `core/models/model_downloader.py` exists only in a local, uncommitted checkout and is not on `main`.
+- (planned) Retries with exponential backoff for failed downloads.
+- (planned) Running the download in a Kubernetes init container. The Helm chart does not yet do this.
 
-- Check `MODEL_CACHE_DIR` (`/app/models`) for missing model files.
-- (planned) Fetch missing files with a Hub download call, with retries and exponential backoff.
-- Cache downloaded files to a persistent volume, so restarts skip the download.
-- Run the download in an init container.
+Note: with `MODEL_PROVIDER=huggingface`, the worker uses the downloaded paths automatically. The engines load the verified files in `MODEL_CACHE_DIR`, and `SENTINEL_ACCESS_MODEL_PATH` and `SENTINEL_LLM_BASELINE_PATH` are not needed. With `MODEL_PROVIDER=local`, the engines read `SENTINEL_ACCESS_MODEL_PATH` and `SENTINEL_LLM_BASELINE_PATH` as before.
 
 ---
 
@@ -119,20 +131,21 @@ When the worker starts:
 | `SENTINEL_EMBED_MODEL` | Sentence-embedding model (default `all-MiniLM-L6-v2`). |
 | `SENTINEL_MODEL_SHA256` | Optional expected SHA-256 values, `name=hex,name2=hex`. |
 
-### Planned (not yet in repository)
+### Hugging Face download settings
 
-The Helm chart (`deployment/helm/sentinel/values.yaml`) sets the following on the worker. **The Python code does not read them yet**, so they have no effect today.
+Read by the worker. Used when `MODEL_PROVIDER=huggingface`.
 
 | Environment Variable | Intended Value | Description |
 | :--- | :--- | :--- |
-| `MODEL_PROVIDER` | `huggingface` or `local` | Model source. |
+| `MODEL_PROVIDER` | `local` (default) or `huggingface` | Model source. |
 | `HF_REPO` | `mukkss/sentinel-models` | Hugging Face repository ID. |
 | `HF_REVISION` | `main` | Repository branch or version tag. |
 | `MODEL_CACHE_DIR` | `/app/models` | Local path for cached models. |
+| `SENTINEL_MODEL_ALLOW_UNVERIFIED` | `false` | Accept files with no SHA-256 configured (warning logged). |
 
-### Local Air-Gapped Deployments (planned)
+### Local Air-Gapped Deployments
 
-Once `MODEL_PROVIDER` is read by the code, the intended air-gapped flow is to pre-populate `/app/models` through a volume or init container and set `MODEL_PROVIDER=local`. Today, air-gapped deployments can instead place the model files in `models/` (or set the `SENTINEL_*` paths) and run without network access.
+With `MODEL_PROVIDER=local` (the default), the worker makes no network calls for models. Place the model files in `models/` (or set the `SENTINEL_*` paths) and run without network access.
 
 ---
 
@@ -143,5 +156,5 @@ Behaviour when models are missing, implemented today:
 - **Missing access model**: `AccessEngine` returns `access_risk = 0.0`.
 - **Missing AI baseline**: `AIRiskEngine` uses a zero-vector baseline. Keyword and context sensitivity heuristics still run.
 - **Missing sentence-embedding model**: `AIRiskEngine` startup fails. There is no fallback.
-- **Checksum mismatch**: The model is refused and not loaded (fail closed).
+- **Checksum mismatch**: The model is refused and not loaded (fail closed). With `MODEL_PROVIDER=huggingface`, a mismatched download is deleted and startup stops.
 - **Worker health**: The worker continues evaluating rule-based security policies (`rules.yaml`) when model-based scoring is degraded.

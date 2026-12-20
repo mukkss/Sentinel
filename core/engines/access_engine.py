@@ -12,6 +12,7 @@ Changes: model path now from Settings (not hardcoded),
 
 from __future__ import annotations
 
+import joblib
 import mlflow.sklearn
 import pandas as pd
 from pathlib import Path
@@ -26,6 +27,9 @@ from models.integrity import ModelIntegrityError, check_model_file
 # These bounds match the training distribution from RunTime_model.ipynb
 _SCORE_MIN = -0.5
 _SCORE_MAX = 0.5
+
+# Local files with these suffixes are bare joblib/pickle files, not MLflow directories.
+_JOBLIB_SUFFIXES = (".joblib", ".pkl")
 
 
 class AccessEngine(BaseAccessEngine):
@@ -63,6 +67,9 @@ class AccessEngine(BaseAccessEngine):
 
             # Integrity check must run before deserialization and must fail closed.
             check_model_file("access_model", path, settings.models.model_checksums)
+            if path.is_file() and path.suffix in _JOBLIB_SUFFIXES:
+                # Bare joblib file (e.g. downloaded from Hugging Face Hub).
+                return joblib.load(path)
             return mlflow.sklearn.load_model(settings.models.access_model_path)
         except ModelIntegrityError:
             raise
