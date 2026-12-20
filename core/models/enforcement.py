@@ -81,6 +81,7 @@ class EnforcementResult:
     process_killed: int | None = None        # PID that was terminated (if any)
     pod_isolated: str | None = None          # Pod name that was isolated (if any)
     block_reason: str = ""                   # Human-readable reason for block
+    kill_skipped_reason: str | None = None   # Why no KILL_PROCESS was attempted (e.g. no target PID)
     errors: list[str] = field(default_factory=list)  # Aggregated error messages
 
     # ── Context ──────────────────────────────────────────────────────

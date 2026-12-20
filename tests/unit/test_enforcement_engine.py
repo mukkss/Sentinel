@@ -32,7 +32,7 @@ def _settings(**enforcement_overrides) -> Settings:
 
 
 def _block_verdict(pid: int | None = 4242, namespace: str = "default") -> SecurityVerdict:
-    verdict = SecurityVerdict(
+    return SecurityVerdict(
         event_id="abcdef12-3456",
         action="BLOCK",
         final_risk=0.95,
@@ -41,10 +41,8 @@ def _block_verdict(pid: int | None = 4242, namespace: str = "default") -> Securi
         namespace=namespace,
         pod_name="rag-bot-7f9",
         agent_name="rag-bot",
+        target_pid=pid,
     )
-    if pid is not None:
-        verdict._target_pid = pid  # the engine reads this optional attribute
-    return verdict
 
 
 def _action_names(result):
@@ -161,3 +159,68 @@ def test_failing_custom_handler_is_recorded_and_does_not_abort_chain():
     assert ran_after == [True]
     errors = [r for r in result.action_records if not r.success]
     assert any("siem down" in (r.error_message or "") for r in errors)
+
+
+# ── eBPF target PID (SecurityVerdict.target_pid) ────────────────────
+
+def _block_target(target_pid: int | None) -> SecurityVerdict:
+    return SecurityVerdict(
+        event_id="feedface-0001",
+        action="BLOCK",
+        final_risk=0.95,
+        risk_level="HIGH",
+        triggered_rule="block_exfiltration_behavior",
+        namespace="default",
+        target_pid=target_pid,
+    )
+
+
+def test_block_with_unprotected_target_pid_sends_sigterm(kill_calls):
+    engine = EnforcementEngine(_settings(dry_run=False, allow_destructive_actions=True))
+
+    result = engine.enforce(_block_target(4242))
+
+    assert kill_calls == [(4242, signal.SIGTERM)]
+    assert result.process_killed == 4242
+
+
+def test_block_with_protected_target_pid_is_never_killed(kill_calls):
+    engine = EnforcementEngine(_settings(
+        dry_run=False, allow_destructive_actions=True, protected_pids=[1]
+    ))
+
+    result = engine.enforce(_block_target(1))
+
+    assert kill_calls == []
+    assert result.process_killed is None
+
+
+def test_block_without_target_pid_kills_nothing_and_says_so(kill_calls):
+    engine = EnforcementEngine(_settings(dry_run=False, allow_destructive_actions=True))
+
+    result = engine.enforce(_block_target(None))
+
+    assert kill_calls == []
+    assert result.process_killed is None
+    assert result.kill_skipped_reason == "no target PID"
+
+
+def test_dry_run_block_with_target_pid_never_kills(kill_calls):
+    engine = EnforcementEngine(_settings(dry_run=True, allow_destructive_actions=True))
+
+    engine.enforce(_block_target(4242))
+
+    assert kill_calls == []
+
+
+def test_legacy_private_attribute_does_not_enable_kill(kill_calls):
+    # Guards against the old getattr('_target_pid') hack coming back: only the
+    # typed SecurityVerdict.target_pid field may name a process to terminate.
+    engine = EnforcementEngine(_settings(dry_run=False, allow_destructive_actions=True))
+    verdict = _block_target(None)
+    verdict._target_pid = 4242
+
+    result = engine.enforce(verdict)
+
+    assert kill_calls == []
+    assert result.process_killed is None

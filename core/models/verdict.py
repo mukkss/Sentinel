@@ -57,6 +57,11 @@ class SecurityVerdict:
     namespace: str | None = None
     pod_name: str | None = None
 
+    # ── Enforcement target ──────────────────────────────────────────
+    # OS PID of the process to terminate on BLOCK. Set only from an eBPF
+    # window (AI-only events have no PID). None means no kill is possible.
+    target_pid: int | None = None
+
     @property
     def is_blocked(self) -> bool:
         return self.action == "BLOCK"

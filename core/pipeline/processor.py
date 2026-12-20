@@ -148,6 +148,7 @@ class SecurityPipeline:
             agent_name=event.agent_name,
             namespace=event.namespace,
             pod_name=event.pod_name,
+            target_pid=event.process_pid,
         )
 
         # Stage 5 — Enforcement

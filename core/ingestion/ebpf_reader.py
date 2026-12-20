@@ -74,6 +74,9 @@ class EBPFWindow:
     outbound_ratio: float = 0.0
     read_then_send: bool = False
     processes: list[str] = field(default_factory=list)
+    # PIDs seen in this window, ordered by bytes moved (top process first).
+    # Empty when the source carried no PID.
+    pids: list[int] = field(default_factory=list)
 
     @property
     def is_idle(self) -> bool:
@@ -97,6 +100,7 @@ class _WindowBuffer:
         self._send = 0
         self._total = 0
         self._processes: set[str] = set()
+        self._pid_bytes: dict[int, int] = {}
         self._count = 0
 
     def add(self, event: EBPFRawEvent) -> None:
@@ -106,6 +110,7 @@ class _WindowBuffer:
             self._send += event.bytes_count
         self._total += event.bytes_count
         self._processes.add(event.process)
+        self._pid_bytes[event.pid] = self._pid_bytes.get(event.pid, 0) + event.bytes_count
         self._count += 1
 
     def to_window(self) -> EBPFWindow:
@@ -123,6 +128,7 @@ class _WindowBuffer:
             outbound_ratio=self._send / (self._read + 1),
             read_then_send=(self._read > 0 and self._send > 0),
             processes=sorted(self._processes),
+            pids=sorted(self._pid_bytes, key=lambda p: (-self._pid_bytes[p], p)),
         )
 
 

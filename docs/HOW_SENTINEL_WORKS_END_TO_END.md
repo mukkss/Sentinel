@@ -286,7 +286,7 @@ The compromised Python process executes syscalls to read local secrets and open 
 #### Step 8: Enforcement
 `EnforcementEngine` receives the verdict:
 1. **Dry-run check**: With the default `SENTINEL_ENFORCEMENT_DRY_RUN=true`, the action is logged but **nothing is signalled**. Enforcement only acts when dry-run is set to `false`.
-2. **Process termination** (dry-run off only): Sends **`SIGTERM`** to PID 41235, unless the PID is listed in `SENTINEL_PROTECTED_PIDS` (default `1`).
+2. **Process termination** (dry-run off only, verdict `BLOCK` only, `SENTINEL_ALLOW_DESTRUCTIVE` true): Sends **`SIGTERM`** to PID 41235, the top process of the eBPF window, unless the PID is listed in `SENTINEL_PROTECTED_PIDS` (default `1`). The PID comes from the eBPF window only, so an AI-only event with no eBPF window has no PID and kills nothing.
 3. **Pod isolation: stub, not implemented**: There is no NetworkPolicy isolation on `main`. Applying a network restriction to the pod is not performed by Sentinel today.
 
 ---

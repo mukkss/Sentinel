@@ -278,9 +278,10 @@ class EnforcementEngine(BaseEnforcementProvider):
 
         Dry-run mode logs the intent without actually killing the process.
         """
-        pid = getattr(verdict, '_target_pid', None)
+        pid = verdict.target_pid
 
         if pid is None:
+            result.kill_skipped_reason = "no target PID"
             return
 
         t0 = time.perf_counter()

@@ -53,6 +53,7 @@ class SecurityEventBuilder:
                     ai_event.process_name
                     or (ebpf_window.processes[0] if ebpf_window.processes else None)
                 ),
+                process_pid=ebpf_window.pids[0] if ebpf_window.pids else None,
                 has_ebpf=True,
                 has_ai_metadata=True,
             )
@@ -65,6 +66,7 @@ class SecurityEventBuilder:
                 event_count=ebpf_window.event_count,
                 hour=ebpf_window.hour,
                 process_name=ebpf_window.processes[0] if ebpf_window.processes else None,
+                process_pid=ebpf_window.pids[0] if ebpf_window.pids else None,
             )
         elif ai_event:
             return SecurityEvent.from_ai_metadata(
