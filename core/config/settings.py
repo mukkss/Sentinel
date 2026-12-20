@@ -141,6 +141,9 @@ class IngestConfig:
     ebpf_file_path: str = ""      # Path to runtime_raw_events.csv (file mode)
     ebpf_socket_path: str = ""    # Path to Unix socket (pipe mode)
 
+    # Shared bearer token required on telemetry endpoints (None = unauthenticated)
+    telemetry_auth_token: str | None = None
+
 
 @dataclass(frozen=True)
 class EnforcementConfig:
@@ -280,6 +283,7 @@ def load_settings() -> Settings:
         ebpf_source=_env("SENTINEL_EBPF_SOURCE", "file"),
         ebpf_file_path=_env("SENTINEL_EBPF_FILE_PATH", default_ebpf_file),
         ebpf_socket_path=_env("SENTINEL_EBPF_SOCKET_PATH", "/var/run/sentinel/ebpf.sock"),
+        telemetry_auth_token=_env("SENTINEL_TELEMETRY_TOKEN"),
     )
 
     return Settings(

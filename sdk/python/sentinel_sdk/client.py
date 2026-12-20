@@ -43,6 +43,7 @@ class SentinelInstrumentation:
         agent_name: str | None = None,
         model_name: str | None = None,
         max_workers: int = 1,
+        token: str | None = None,
     ) -> None:
         """
         Initialize the Sentinel SDK.
@@ -52,7 +53,10 @@ class SentinelInstrumentation:
             agent_name: Logical name of the AI agent.
             model_name: Name of the LLM model used.
             max_workers: Number of background threads for sending telemetry.
+            token: Bearer token for the collector (falls back to the
+                SENTINEL_TELEMETRY_TOKEN environment variable).
         """
+        self.token = token or os.getenv("SENTINEL_TELEMETRY_TOKEN") or None
         self.endpoint = endpoint.rstrip("/") + "/events/ai"
         self.agent_name = agent_name or os.getenv("SENTINEL_AGENT_NAME", "unknown-agent")
         self.model_name = model_name or os.getenv("SENTINEL_MODEL_NAME")
@@ -122,7 +126,8 @@ class SentinelInstrumentation:
         """Synchronously POST the payload (runs in background thread)."""
         resp = None
         try:
-            resp = requests.post(self.endpoint, json=payload, timeout=2.0)
+            headers = {"Authorization": f"Bearer {self.token}"} if self.token else None
+            resp = requests.post(self.endpoint, json=payload, timeout=2.0, headers=headers)
             resp.raise_for_status()
         except requests.RequestException as e:
             err_msg = f"{e}"

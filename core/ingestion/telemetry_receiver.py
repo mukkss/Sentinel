@@ -21,6 +21,8 @@ Design:
 
 from __future__ import annotations
 
+import hmac
+import logging
 import queue
 import threading
 import uuid
@@ -29,7 +31,10 @@ from datetime import datetime, timezone
 from typing import Any
 
 from config.settings import Settings
+from fastapi import Depends, Header, HTTPException
 from pydantic import BaseModel
+
+logger = logging.getLogger(__name__)
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -128,6 +133,7 @@ class TelemetryReceiver(BaseTelemetryCollector):
     def __init__(self, settings: Settings) -> None:
         self._host = settings.ingest.receiver_host
         self._port = settings.ingest.receiver_port
+        self._auth_token = settings.ingest.telemetry_auth_token
         self._queue: queue.Queue[TelemetryEvent] = queue.Queue(maxsize=2000)
         self._server: Any = None
         self._thread: threading.Thread | None = None
@@ -205,9 +211,8 @@ class TelemetryReceiver(BaseTelemetryCollector):
 
     # ── FastAPI Application ───────────────────────────────────────────
 
-    def _run_server(self) -> None:
-        """Build the FastAPI app and run uvicorn (blocking)."""
-        import uvicorn
+    def _build_app(self):
+        """Build the FastAPI application (no server is started)."""
         from fastapi import FastAPI
 
         app = FastAPI(
@@ -216,6 +221,22 @@ class TelemetryReceiver(BaseTelemetryCollector):
             version="1.0.0",
         )
         event_queue = self._queue  # local ref for closure
+        expected_token = self._auth_token
+
+        if expected_token is None:
+            logger.warning(
+                "Telemetry receiver is unauthenticated: SENTINEL_TELEMETRY_TOKEN "
+                "is not set, so any client can submit events."
+            )
+
+        def require_token(authorization: str | None = Header(default=None)) -> None:
+            if expected_token is None:
+                return
+            scheme, _, presented = (authorization or "").partition(" ")
+            if scheme != "Bearer" or not hmac.compare_digest(
+                presented.encode(), expected_token.encode()
+            ):
+                raise HTTPException(status_code=401, detail="invalid or missing bearer token")
 
         @app.get("/health")
         def health():
@@ -225,7 +246,7 @@ class TelemetryReceiver(BaseTelemetryCollector):
                 "queue_depth": event_queue.qsize(),
             }
 
-        @app.post("/events/ai", status_code=202)
+        @app.post("/events/ai", status_code=202, dependencies=[Depends(require_token)])
         def receive_telemetry_event(req: TelemetryEventRequest):
             """
             Accept a telemetry event. Returns 202 Accepted immediately.
@@ -256,6 +277,13 @@ class TelemetryReceiver(BaseTelemetryCollector):
                 "status": "accepted",
             }
 
+        return app
+
+    def _run_server(self) -> None:
+        """Build the FastAPI app and run uvicorn (blocking)."""
+        import uvicorn
+
+        app = self._build_app()
         config = uvicorn.Config(
             app,
             host=self._host,
