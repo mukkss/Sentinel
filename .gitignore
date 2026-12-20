@@ -58,6 +58,9 @@ data/*.csv
 data/*.parquet
 data/*.json
 
+# Model binaries exported by scripts/export_models.py
+exported_models/
+
 # -----------------------------
 # Python Testing / Coverage
 # -----------------------------
