@@ -15,7 +15,7 @@ These are combined by a weighted fusion score with a correlation bonus, then eva
 
 ## Current capabilities
 
-Everything in this list is implemented on `main`.
+Everything in this list is implemented on `main`, except process termination, which is noted under Enforcement and in the actions table below.
 
 - **Telemetry ingestion:** `POST /events/ai` on port 9090 (`core/ingestion/telemetry_receiver.py`), plus `GET /health`. Optional bearer token via `SENTINEL_TELEMETRY_TOKEN`; when unset, the endpoint is unauthenticated.
 - **eBPF ingestion:** `SENTINEL_EBPF_SOURCE` selects `file` (CSV replay, default), `subprocess` (runs `bpftrace`) or `binary_socket` (Unix socket, `SENTINEL_EBPF_SOCKET_PATH`). See `core/ingestion/ebpf_reader.py`.
@@ -24,7 +24,7 @@ Everything in this list is implemented on `main`.
 - **AI risk scoring:** `core/engines/ai_risk_engine.py` combines prompt similarity (sentence-transformer embedding against a baseline), context sensitivity, output size, behavior and keyword heuristics.
 - **Fusion:** `core/engines/fusion_engine.py`, weights and thresholds in `core/config/fusion_config.yaml`.
 - **Policy engine:** rules in `core/config/rules.yaml` (`rules:` list with `priority`, `condition`, `action`) and a `default_action`. Actions are ALLOW, REVIEW and BLOCK.
-- **Enforcement:** `core/engines/enforcement_engine.py`. Dry-run is on by default (`SENTINEL_ENFORCEMENT_DRY_RUN=true`). When live, BLOCK sends SIGTERM to a PID if it is not protected. Protected namespaces and PIDs are configurable. See the table below for what each action really does.
+- **Enforcement:** `core/engines/enforcement_engine.py`. Dry-run is on by default (`SENTINEL_ENFORCEMENT_DRY_RUN=true`). Process termination (SIGTERM) is implemented in the enforcement engine but is not reachable yet: the pipeline does not pass a target PID to it, so no process is killed in the live pipeline. Planned: PID propagation. When it is reachable, the kill path is additionally gated by `SENTINEL_ALLOW_DESTRUCTIVE` (default `true`). Protected namespaces and PIDs are configurable. See the table below for what each action really does.
 - **Model integrity:** SHA-256 check before loading a model file (`SENTINEL_MODEL_SHA256`). A mismatch raises and the model is not loaded. If no checksum is configured for a model, it loads with a warning.
 - **Egress monitoring (watch-only):** `core/engines/egress_monitor.py`. Destinations reported by the SDK are compared with `SENTINEL_EGRESS_ALLOWLIST`; unapproved ones are logged and counted. Nothing is blocked. Idle when the allowlist is empty.
 - **Prometheus metrics:** port 8000 (`core/metrics/prometheus.py`), see the metrics list below.
@@ -39,7 +39,7 @@ Everything in this list is implemented on `main`.
 |---|---|---|
 | ALLOW | passthrough | None |
 | REVIEW | audit log, SIEM alert record (MEDIUM and HIGH only) | Logs a warning. Records an alert action; no external SIEM is contacted. |
-| BLOCK | block response, kill process, isolate pod, block alert | Block response only sets a reason string (no proxy). Kill sends SIGTERM when live. Pod isolation is a **stub**: it records the action, applies no NetworkPolicy. The alert is a critical log line; no external SIEM is contacted. |
+| BLOCK | block response, kill process, isolate pod, block alert | Block response only sets a reason string (no proxy). Kill (SIGTERM) is implemented but not reachable yet: no target PID reaches it, so no process is killed. Also gated by `SENTINEL_ALLOW_DESTRUCTIVE` (default `true`). Planned: PID propagation. Pod isolation is a **stub**: it records the action, applies no NetworkPolicy. The alert is a critical log line; no external SIEM is contacted. |
 
 ### Prometheus metrics
 
@@ -104,7 +104,7 @@ Integration tests:
 - **Kernel-level connection tracing for egress:** egress checks use only destinations the SDK reports. Planned.
 - **SIEM exporters:** no exporter exists; alerts are log lines and metric/record entries. Planned.
 - **Automatic Hugging Face model download:** the Helm chart sets `HF_REPO`, `HF_REVISION` and `models.provider`, but no downloader code exists on `main`. Planned.
-- **Policy hot reload:** rules are loaded at startup. Planned.
+- **Policy reload:** rules are read at startup; `PolicyEngine.reload()` exists but nothing triggers it. Planned: a reload trigger.
 - **Native libbpf collector:** lives on branch `feature/libbpf-migration`, not merged. `main` uses the `bpftrace`-based prototype in `observability/ebpf/collector/prototype/`.
 
 ## Repository layout
