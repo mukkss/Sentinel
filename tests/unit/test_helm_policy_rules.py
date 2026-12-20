@@ -26,3 +26,16 @@ def test_chart_default_rules_only_reference_real_fields():
     fields = set(re.findall(r"^\s*([a-z_]+_risk):\s*\"?[<>=]", block, re.MULTILINE))
     assert fields, "expected at least one condition field in policyRules"
     assert fields <= ALLOWED_FIELDS, f"unknown condition fields: {sorted(fields - ALLOWED_FIELDS)}"
+
+
+def test_chart_default_rules_parse_and_use_valid_actions():
+    import yaml
+
+    text = open(VALUES, encoding="utf-8").read()
+    block = _policy_rules_block(text)
+    config = yaml.safe_load(block)
+    assert config["default_action"] in {"ALLOW", "REVIEW", "BLOCK"}
+    assert config["rules"], "chart default must ship at least one rule"
+    for rule in config["rules"]:
+        assert rule["action"] in {"ALLOW", "REVIEW", "BLOCK"}, rule
+        assert isinstance(rule["condition"], dict) and rule["condition"], rule

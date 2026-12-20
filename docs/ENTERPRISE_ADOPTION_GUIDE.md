@@ -92,11 +92,11 @@ async def handle_user_query(user_prompt: str):
 Sentinel can be deployed to Kubernetes using either the **Helm chart** or **raw Kubernetes manifests**. The two paths use different namespaces by default, so pick one and use it consistently:
 
 - **Raw manifests** (`deployment/k8s/`) use the namespace `sentinel`, defined in `deployment/k8s/namespace.yaml`.
-- **Helm and CLI examples** in this guide use `sentinel-system`, passed with `--namespace`.
+- **Helm examples** in this guide use `sentinel-system`, passed with `--namespace`.
 
 ### 1. Cluster Prerequisites
 - **Permissions**: The eBPF collector DaemonSet runs with `privileged: true` and `hostPID: true`, so your cluster policy must allow privileged pods for that DaemonSet.
-- **Tooling**: `helm` (v3+) or `kubectl`, and optionally the `sentinel` CLI.
+- **Tooling**: `helm` (v3+) or `kubectl`.
 
 ---
 

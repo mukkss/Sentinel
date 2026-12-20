@@ -24,6 +24,7 @@ FORBIDDEN = {
     'framework="langchain"': "track_event has no framework parameter",
     "policies:": "rules file top-level key is rules:",
     "Sentinel CLI": "no sentinel CLI exists on main",
+    "sentinel` CLI": "no sentinel CLI exists on main",
     "`pipe`": "eBPF source modes are file, subprocess, binary_socket",
     "sidecar": "no sidecar exists in the chart or manifests",
     "Splunk": "no SIEM exporter is implemented",
@@ -44,22 +45,27 @@ def _read(path):
         return f.read()
 
 
-def _claim_lines(text):
-    """Yield lines that assert something, skipping explicit negations and planned items."""
+def _claim_clauses(text):
+    """Yield sentence-level clauses that assert something.
+
+    A clause is skipped only if it contains a negation or planned marker, so a
+    negated sentence cannot hide a false claim in another sentence on the same line.
+    """
     for line in text.splitlines():
-        padded = " " + re.sub(r"[^a-z]+", " ", line.lower()) + " "
-        if any(marker in padded for marker in NEGATION_MARKERS):
-            continue
-        yield line
+        for clause in re.split(r"(?<=[.;])\s+|\s+\|\s+", line):
+            padded = " " + re.sub(r"[^a-z]+", " ", clause.lower()) + " "
+            if any(marker in padded for marker in NEGATION_MARKERS):
+                continue
+            yield clause
 
 
 def test_guides_contain_no_known_false_claims():
     problems = []
     for name in GUIDES:
         text = _read(os.path.join(DOCS, name))
-        for line in _claim_lines(text):
+        for line in _claim_clauses(text):
             for phrase, why in FORBIDDEN.items():
-                if phrase in line:
+                if phrase.lower() in line.lower():
                     problems.append(f"{name}: '{phrase}' ({why}) :: {line.strip()[:120]}")
     assert not problems, "\n".join(problems)
 
@@ -77,7 +83,7 @@ def test_configuration_reference_documents_every_env_var():
 
 def test_guides_do_not_claim_hot_reload():
     for name in GUIDES:
-        for line in _claim_lines(_read(os.path.join(DOCS, name))):
+        for line in _claim_clauses(_read(os.path.join(DOCS, name))):
             low = line.lower()
             assert "hot-reload" not in low and "hot reload" not in low, f"{name}: {line.strip()}"
             assert "reloads without restart" not in low, f"{name}: {line.strip()}"
