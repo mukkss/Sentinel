@@ -26,6 +26,9 @@ from ingestion.ebpf_reader import EBPFWindow
 from ingestion.ai_event_receiver import AIEvent
 from models.events import SecurityEvent
 
+# Kernel comm (task name) is capped at 15 characters.
+_KERNEL_COMM_LEN = 15
+
 
 @dataclass
 class _PendingEBPF:
@@ -200,26 +203,18 @@ class EventCorrelator:
         """
         Return True if the eBPF window and AI event are compatible by name.
 
-        Compatible means:
-          - Neither source specifies a name (time match is sufficient), OR
-          - The AI pod/process name appears in the eBPF process list
+        The rule applies only when the AI event has an agent_name, its
+        process_name is known, and the window reports process names. In that
+        case the AI process_name must equal one of the window's processes
+        (case-insensitive, both compared after truncation to the 15-character
+        kernel comm length). Otherwise the time match alone decides.
         """
-        ai_pod = ai_event.pod_name
-        ai_proc = ai_event.process_name
-
-        # If no name info on either side, time match is enough
-        if (not ai_pod and not ai_proc) or not window.processes:
+        if not ai_event.agent_name or not ai_event.process_name or not window.processes:
             return True
 
-        # Check if AI pod_name or process_name appears in eBPF process list
-        procs_lower = [p.lower() for p in window.processes]
-        if ai_pod and any(ai_pod.lower() in p or p in ai_pod.lower() for p in procs_lower):
-            return True
-        if ai_proc and any(ai_proc.lower() in p or p in ai_proc.lower() for p in procs_lower):
-            return True
-
-        # No name match — still allow pure time-based correlation as fallback
-        return True   # Be permissive; security decisions are made downstream
+        # The kernel truncates comm to 15 characters, so compare that prefix.
+        ai_proc = ai_event.process_name[:_KERNEL_COMM_LEN].lower()
+        return any(p[:_KERNEL_COMM_LEN].lower() == ai_proc for p in window.processes)
 
     # ─────────────────────────────────────────────────────────────────
     # SecurityEvent Builders

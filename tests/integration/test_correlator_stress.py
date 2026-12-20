@@ -101,14 +101,6 @@ def test_stale_events_flush_as_partial_events():
     assert any(not e.has_ai_metadata and e.has_ebpf for e in flushed)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "BUG: EventCorrelator._names_compatible always returns True, so the first "
-        "time-matching AI event wins instead of the one whose process name matches. "
-        "Fix belongs in a separate production PR; this test flips to XPASS when fixed."
-    ),
-)
 def test_multi_agent_collision_resolves_by_process_name():
     """Two agents in the same pod and time slot; the eBPF window belongs to agent-b."""
     settings = get_settings()
