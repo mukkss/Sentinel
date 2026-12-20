@@ -26,15 +26,19 @@ import logging
 import queue
 import threading
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any
+from typing import Annotated, Any
 
 from config.settings import Settings
 from fastapi import Depends, Header, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
+
+# Bounds on client-supplied destination lists (untrusted input).
+MAX_DESTINATIONS = 50
+MAX_DESTINATION_LENGTH = 253   # DNS name maximum
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -73,6 +77,9 @@ class TelemetryEvent:
     # Extended metadata (arbitrary key/value pairs from frameworks)
     metadata: dict[str, Any] | None = None
 
+    # Destination hosts the agent calls (e.g. "api.openai.com"), for egress monitoring
+    destinations: list[str] = field(default_factory=list)
+
 
 # Backward compatibility alias
 AIEvent = TelemetryEvent
@@ -92,6 +99,9 @@ class TelemetryEventRequest(BaseModel):
     container_name: str | None = None
     process_name: str | None = None
     metadata: dict[str, Any] | None = None
+    destinations: list[
+        Annotated[str, Field(max_length=MAX_DESTINATION_LENGTH)]
+    ] = Field(default_factory=list, max_length=MAX_DESTINATIONS)
 
 
 # Backward compatibility alias
@@ -193,6 +203,7 @@ class TelemetryReceiver(BaseTelemetryCollector):
             container_name=data.get("container_name"),
             process_name=data.get("process_name"),
             metadata=data.get("metadata"),
+            destinations=list(data.get("destinations") or []),
         )
         self.submit_event(event)
         return event
@@ -267,6 +278,7 @@ class TelemetryReceiver(BaseTelemetryCollector):
                 container_name=req.container_name,
                 process_name=req.process_name,
                 metadata=req.metadata,
+                destinations=list(req.destinations),
             )
             try:
                 event_queue.put_nowait(event)
