@@ -8,6 +8,7 @@ to the Sentinel AI Runtime Security Platform.
 import functools
 import logging
 import os
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable
@@ -15,6 +16,23 @@ from typing import Any, Callable
 import requests
 
 logger = logging.getLogger(__name__)
+
+# Kernel comm lives here; the kernel truncates it to 15 characters.
+_PROC_COMM_PATH = "/proc/self/comm"
+_KERNEL_COMM_LEN = 15
+
+
+def _current_process_name() -> str:
+    """Return the kernel comm of this process, falling back to argv[0]."""
+    try:
+        with open(_PROC_COMM_PATH, encoding="utf-8") as f:
+            name = f.read().strip()
+        if name:
+            return name[:_KERNEL_COMM_LEN]
+    except OSError:
+        pass
+    argv0 = sys.argv[0] if sys.argv else ""
+    return os.path.basename(argv0)[:_KERNEL_COMM_LEN]
 
 
 class SentinelInstrumentation:
@@ -44,6 +62,7 @@ class SentinelInstrumentation:
         model_name: str | None = None,
         max_workers: int = 1,
         token: str | None = None,
+        process_name: str | None = None,
     ) -> None:
         """
         Initialize the Sentinel SDK.
@@ -55,11 +74,14 @@ class SentinelInstrumentation:
             max_workers: Number of background threads for sending telemetry.
             token: Bearer token for the collector (falls back to the
                 SENTINEL_TELEMETRY_TOKEN environment variable).
+            process_name: Process name reported with each event. Defaults to
+                the kernel comm of this process (/proc/self/comm).
         """
         self.token = token or os.getenv("SENTINEL_TELEMETRY_TOKEN") or None
         self.endpoint = endpoint.rstrip("/") + "/events/ai"
         self.agent_name = agent_name or os.getenv("SENTINEL_AGENT_NAME", "unknown-agent")
         self.model_name = model_name or os.getenv("SENTINEL_MODEL_NAME")
+        self.process_name = process_name or _current_process_name()
         
         # Kubernetes Downward API metadata (auto-detected if available)
         self.pod_name = os.getenv("POD_NAME") or os.getenv("HOSTNAME")
@@ -98,6 +120,7 @@ class SentinelInstrumentation:
             "pod_name": self.pod_name,
             "namespace": self.namespace,
             "container_name": self.container_name,
+            "process_name": self.process_name,
         }
         
         # Drop None values to keep payload clean

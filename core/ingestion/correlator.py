@@ -26,6 +26,9 @@ from ingestion.ebpf_reader import EBPFWindow
 from ingestion.ai_event_receiver import AIEvent
 from models.events import SecurityEvent
 
+# Kernel comm (task name) is capped at 15 characters.
+_KERNEL_COMM_LEN = 15
+
 
 @dataclass
 class _PendingEBPF:
@@ -203,13 +206,15 @@ class EventCorrelator:
         The rule applies only when the AI event has an agent_name, its
         process_name is known, and the window reports process names. In that
         case the AI process_name must equal one of the window's processes
-        (case-insensitive). Otherwise the time match alone decides.
+        (case-insensitive, both compared after truncation to the 15-character
+        kernel comm length). Otherwise the time match alone decides.
         """
         if not ai_event.agent_name or not ai_event.process_name or not window.processes:
             return True
 
-        ai_proc = ai_event.process_name.lower()
-        return any(p.lower() == ai_proc for p in window.processes)
+        # The kernel truncates comm to 15 characters, so compare that prefix.
+        ai_proc = ai_event.process_name[:_KERNEL_COMM_LEN].lower()
+        return any(p[:_KERNEL_COMM_LEN].lower() == ai_proc for p in window.processes)
 
     # ─────────────────────────────────────────────────────────────────
     # SecurityEvent Builders

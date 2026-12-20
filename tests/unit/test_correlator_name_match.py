@@ -94,3 +94,36 @@ def test_process_mismatch_with_no_other_candidate_is_not_paired():
 
     assert matched == []
     assert correlator.pending_counts == {"ebpf": 1, "ai": 1}
+
+
+def test_ai_name_longer_than_kernel_comm_pairs_with_truncated_window_name():
+    # eBPF comm is capped at 15 characters by the kernel.
+    correlator = EventCorrelator(make_settings(5))
+    correlator.add_ai(
+        make_ai_event(T0, "evt-long", "very-long-agent-name", "very-long-agent-name")
+    )
+
+    matched = correlator.add_ebpf(make_window(T0, ["very-long-agent"]))
+
+    assert len(matched) == 1
+    assert correlator.pending_counts == {"ebpf": 0, "ai": 0}
+
+
+def test_distinct_short_names_still_do_not_pair():
+    correlator = EventCorrelator(make_settings(5))
+    correlator.add_ai(make_ai_event(T0, "evt-a", "agent-a", "agent-a"))
+
+    matched = correlator.add_ebpf(make_window(T0, ["agent-b"]))
+
+    assert matched == []
+
+
+def test_name_match_is_case_insensitive_after_truncation():
+    correlator = EventCorrelator(make_settings(5))
+    correlator.add_ai(
+        make_ai_event(T0, "evt-long", "Very-Long-Agent-Name", "Very-Long-Agent-Name")
+    )
+
+    matched = correlator.add_ebpf(make_window(T0, ["VERY-LONG-AGENT"]))
+
+    assert len(matched) == 1
