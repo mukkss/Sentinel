@@ -110,17 +110,3 @@ def test_prometheus_metrics():
     assert m_exfil_total == 1.0, f"Expected 1.0, got {m_exfil_total}"
 
     print("  ✅ Prometheus metrics correctly registered and populated on record_verdict_metrics call")
-
-
-if __name__ == "__main__":
-    print("\n═══ Phase 4 Validation ═══\n")
-
-    print("1. Structured JSON Logging:")
-    test_structured_logging()
-
-    print("\n2. Prometheus Metrics & Exporter:")
-    test_prometheus_metrics()
-
-    print("\n═══════════════════════════════════════")
-    print("  Phase 4 — All validations passed ✅")
-    print("═══════════════════════════════════════\n")

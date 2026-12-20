@@ -12,6 +12,8 @@ Tests:
 import sys
 import time
 from pathlib import Path
+
+import pytest
 core_dir = str(Path(__file__).parent.parent.parent / "core")
 sys.path.insert(0, core_dir)
 
@@ -94,7 +96,7 @@ def test_csv_row_parsing():
     assert event is not None
     assert event.process == "python3"
     assert event.bytes_count == 131072
-    assert event.tzinfo is None or event.timestamp.tzinfo is not None
+    assert event.timestamp.tzinfo is not None   # naive timestamps are normalised to UTC
     print("  ✅ CSV row parsing works")
 
     # Bad row should return None, not raise
@@ -238,6 +240,7 @@ def test_correlator():
 # Tier 2 — Full Pipeline Worker (requires venv + ML models)
 # ─────────────────────────────────────────────────────────────────────
 
+@pytest.mark.requires_embed_model
 def test_worker_replay():
     """
     Run the SecurityWorker in replay mode against the existing CSV.
@@ -248,7 +251,8 @@ def test_worker_replay():
 
     verdicts = []
 
-    def capture_verdict(verdict):
+    def capture_verdict(result):
+        verdict = result.verdict
         verdicts.append(verdict)
         print(
             f"    VERDICT: {verdict.action:6s} | risk={verdict.final_risk:.3f}"
@@ -258,7 +262,7 @@ def test_worker_replay():
 
     settings = get_settings()
     worker = SecurityWorker(settings)
-    worker.add_verdict_handler(capture_verdict)
+    worker.add_handler(capture_verdict)
 
     # Start in replay mode — reads existing CSV, no bpftrace needed
     # Disable HTTP receiver since we inject AI events directly
@@ -298,46 +302,3 @@ def test_worker_replay():
         assert v.action in ("ALLOW", "REVIEW", "BLOCK")
         assert v.ai_breakdown is not None
         print(f"  ✅ Verdict schema valid — first verdict: {v.action} (risk={v.final_risk:.3f})")
-
-
-# ─────────────────────────────────────────────────────────────────────
-# Entry Point
-# ─────────────────────────────────────────────────────────────────────
-
-if __name__ == "__main__":
-    print("\n═══ Phase 2 Validation ═══\n")
-
-    print("TIER 1 — No ML Dependencies:\n")
-
-    print("1. eBPF Parsing & Windowing:")
-    test_ebpf_parsing()
-
-    print("\n2. CSV Row Parsing:")
-    test_csv_row_parsing()
-
-    print("\n3. AIEventReceiver (direct injection):")
-    test_ai_event_receiver()
-
-    print("\n4. EventCorrelator:")
-    test_correlator()
-
-    print("\nTIER 2 — Full Worker (requires venv + ML models):\n")
-
-    try:
-        print("5. SecurityWorker — replay mode:")
-        test_worker_replay()
-        tier2_ok = True
-    except ModuleNotFoundError as e:
-        tier2_ok = False
-        print(f"\n  ⚠️  Skipped — missing dependency: {e}")
-        print("     Activate venv: source .venv/bin/activate")
-    except FileNotFoundError as e:
-        tier2_ok = False
-        print(f"\n  ⚠️  Skipped — {e}")
-
-    print("\n═══════════════════════════════════════")
-    if tier2_ok:
-        print("  Phase 2 — All validations passed ✅")
-    else:
-        print("  Phase 2 — Tier 1 passed ✅  |  Tier 2 skipped ⚠️")
-    print("═══════════════════════════════════════\n")
