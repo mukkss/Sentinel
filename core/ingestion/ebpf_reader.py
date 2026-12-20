@@ -33,6 +33,8 @@ from typing import Iterator
 
 from config.settings import Settings
 
+DEFAULT_EBPF_SOCKET_PATH = "/var/run/sentinel/ebpf.sock"
+
 
 # Matches bpftrace output from observability/ebpf/data_flow.bt
 _BPFTRACE_RE = re.compile(
@@ -146,6 +148,7 @@ class EBPFReader:
         self._window_size = settings.pipeline.ebpf_window_size_seconds
         self._source = settings.ingest.ebpf_source
         self._file_path = Path(settings.ingest.ebpf_file_path)
+        self._socket_path = settings.ingest.ebpf_socket_path or DEFAULT_EBPF_SOCKET_PATH
 
         self._queue: queue.Queue[EBPFWindow] = queue.Queue(maxsize=2000)
         self._stop = threading.Event()
@@ -153,6 +156,11 @@ class EBPFReader:
         self._current: _WindowBuffer | None = None
 
     # ── Public API ────────────────────────────────────────────────────
+
+    @property
+    def socket_path(self) -> str:
+        """Unix socket path used in binary_socket mode."""
+        return self._socket_path
 
     def start(self, replay: bool = False) -> None:
         """
@@ -343,7 +351,7 @@ class EBPFReader:
         Listen on the Unix Domain Socket for packed binary C-structs 
         sent from the native C++ libbpf loader.
         """
-        socket_path = "/var/run/sentinel/ebpf.sock"
+        socket_path = self.socket_path
         struct_format = "<QII16sB"
         struct_size = struct.calcsize(struct_format)
 

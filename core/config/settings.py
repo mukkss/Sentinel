@@ -156,10 +156,10 @@ class IngestConfig:
     receiver_port: int = 9090
 
     # eBPF telemetry source
-    # "file" = tail CSV, "pipe" = Unix domain socket, "stdin" = pipe from collector
+    # "file" = tail CSV, "subprocess" = run bpftrace, "binary_socket" = binary records over Unix socket
     ebpf_source: str = "file"
     ebpf_file_path: str = ""      # Path to runtime_raw_events.csv (file mode)
-    ebpf_socket_path: str = ""    # Path to Unix socket (pipe mode)
+    ebpf_socket_path: str = ""    # Path to Unix socket (binary_socket mode)
 
     # Shared bearer token required on telemetry endpoints (None = unauthenticated)
     telemetry_auth_token: str | None = None

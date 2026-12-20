@@ -19,7 +19,7 @@ Type notes: `bool` accepts `1`, `true` or `yes` (case-insensitive) as true; any 
 |---|---|---|---|
 | `SENTINEL_EBPF_SOURCE` | `file` | string: `file`, `subprocess` or `binary_socket` | Telemetry source: `file` tails a CSV file (default); `subprocess` runs bpftrace directly (needs CAP_BPF); `binary_socket` reads binary records from a Unix socket. |
 | `SENTINEL_EBPF_FILE_PATH` | `<PROJECT_ROOT>/data/runtime_raw_events.csv` | file path | CSV file tailed in `file` mode. |
-| `SENTINEL_EBPF_SOCKET_PATH` | `/var/run/sentinel/ebpf.sock` | Unix socket path | Socket used in `binary_socket` mode. Note: the reader currently uses this fixed path and does not yet read this variable. |
+| `SENTINEL_EBPF_SOCKET_PATH` | `/var/run/sentinel/ebpf.sock` | Unix socket path | Socket used in `binary_socket` mode. |
 | `SENTINEL_EBPF_WINDOW_SIZE` | `1` | int (seconds) | eBPF telemetry window size. |
 
 ## Telemetry receiver / auth
