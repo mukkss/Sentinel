@@ -174,6 +174,14 @@ class EnforcementConfig:
     allow_destructive_actions: bool = True
 
 
+@dataclass(frozen=True)
+class EgressConfig:
+    """Watch-only egress monitoring. Empty allowlist = monitoring idle."""
+
+    # Approved destination hosts ("host" or "*.suffix"). Set via SENTINEL_EGRESS_ALLOWLIST.
+    egress_allowlist: list[str] = field(default_factory=list)
+
+
 @dataclass
 class Settings:
     """
@@ -186,6 +194,7 @@ class Settings:
     enforcement: EnforcementConfig = field(default_factory=EnforcementConfig)
     observability: ObservabilityConfig = field(default_factory=ObservabilityConfig)
     ingest: IngestConfig = field(default_factory=IngestConfig)
+    egress: EgressConfig = field(default_factory=EgressConfig)
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -307,6 +316,11 @@ def load_settings() -> Settings:
         telemetry_auth_token=_env("SENTINEL_TELEMETRY_TOKEN"),
     )
 
+    # ── Egress Config (watch-only) ──────────────────────────────────
+    egress = EgressConfig(
+        egress_allowlist=[h.strip() for h in (_env("SENTINEL_EGRESS_ALLOWLIST", "") or "").split(",") if h.strip()],
+    )
+
     return Settings(
         models=models,
         fusion=fusion,
@@ -314,6 +328,7 @@ def load_settings() -> Settings:
         enforcement=enforcement,
         observability=observability,
         ingest=ingest,
+        egress=egress,
     )
 
 
