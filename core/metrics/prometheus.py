@@ -42,6 +42,12 @@ exfiltration_detected_total = Counter(
     ["namespace", "agent_name"]
 )
 
+egress_unapproved_total = Counter(
+    "sentinel_egress_unapproved_total",
+    "Total agent destinations not on the egress allowlist (watch-only)",
+    ["agent"]
+)
+
 # Histograms (Risk score distributions)
 final_risk = Histogram(
     "sentinel_final_risk",

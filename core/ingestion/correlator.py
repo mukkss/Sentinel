@@ -236,6 +236,7 @@ class EventCorrelator:
             output_length=ai_event.output_length,
             model_name=ai_event.model_name,
             agent_name=ai_event.agent_name,
+            destinations=list(ai_event.destinations),
             # eBPF telemetry
             ebpf_read_bytes=window.ebpf_read_bytes,
             ebpf_send_bytes=window.ebpf_send_bytes,
@@ -275,7 +276,7 @@ class EventCorrelator:
     @staticmethod
     def _ai_only_event(ai_event: AIEvent) -> SecurityEvent:
         """Build a SecurityEvent from AI metadata only (no eBPF telemetry)."""
-        return SecurityEvent.from_ai_metadata(
+        event = SecurityEvent.from_ai_metadata(
             prompt=ai_event.prompt or "",
             retrieved_chunks=ai_event.retrieved_chunks,
             retrieved_sensitivity=ai_event.retrieved_sensitivity,
@@ -285,3 +286,5 @@ class EventCorrelator:
             pod_name=ai_event.pod_name,
             namespace=ai_event.namespace,
         )
+        event.destinations = list(ai_event.destinations)
+        return event

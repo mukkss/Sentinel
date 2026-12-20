@@ -79,11 +79,14 @@ class SentinelInstrumentation:
         retrieved_sensitivity: float = 0.0,
         output_length: int = 0,
         agent_name: str | None = None,
+        destinations: list[str] | None = None,
     ) -> None:
         """
         Submit an AI event to Sentinel asynchronously.
         Does not block the caller; failures are silently logged.
         agent_name overrides the constructor value for this call only.
+        destinations lists the hosts the agent calls (e.g. "api.openai.com");
+        it is sent only when non-empty.
         """
         payload = {
             "agent_name": agent_name or self.agent_name,
@@ -99,6 +102,8 @@ class SentinelInstrumentation:
         
         # Drop None values to keep payload clean
         payload = {k: v for k, v in payload.items() if v is not None}
+        if destinations:
+            payload["destinations"] = list(destinations)
         
         self._executor.submit(self._send_payload, payload)
 
@@ -109,6 +114,7 @@ class SentinelInstrumentation:
         retrieved_chunks: int = 0,
         retrieved_sensitivity: float = 0.0,
         output_length: int = 0,
+        destinations: list[str] | None = None,
     ) -> None:
         """
         Documented alias of report_event that also accepts a per-call agent name.
@@ -120,6 +126,7 @@ class SentinelInstrumentation:
             retrieved_sensitivity=retrieved_sensitivity,
             output_length=output_length,
             agent_name=agent_name,
+            destinations=destinations,
         )
 
     def _send_payload(self, payload: dict[str, Any]) -> None:

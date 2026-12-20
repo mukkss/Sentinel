@@ -22,7 +22,7 @@ Thread safety: SecurityPipeline is stateless after __init__.
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 from config.settings import Settings, get_settings
@@ -30,7 +30,9 @@ from engines.access_engine import AccessEngine
 from engines.ai_risk_engine import AIRiskEngine
 from engines.fusion_engine import FusionEngine
 from engines.policy_engine import PolicyEngine
+from engines.egress_monitor import EgressFinding, EgressMonitor
 from engines.enforcement_engine import EnforcementEngine
+from metrics.prometheus import egress_unapproved_total
 from models.events import SecurityEvent
 from models.enforcement import EnforcementResult
 from models.verdict import SecurityVerdict
@@ -41,6 +43,8 @@ class PipelineResult:
     """Composite result of the full pipeline: verdict + enforcement outcome."""
     verdict: SecurityVerdict
     enforcement: EnforcementResult
+    # Watch-only egress findings for this event (never affects the verdict)
+    egress_findings: list[EgressFinding] = field(default_factory=list)
 
 
 class SecurityPipeline:
@@ -68,6 +72,7 @@ class SecurityPipeline:
         self._fusion_engine      = FusionEngine(settings)
         self._policy_engine      = PolicyEngine(settings)
         self._enforcement_engine = EnforcementEngine(settings)
+        self._egress_monitor     = EgressMonitor(settings.egress.egress_allowlist)
 
     # ─────────────────────────────────────────────────────────────────
     # Pipeline Entry Point
@@ -105,6 +110,10 @@ class SecurityPipeline:
             the EnforcementResult recording actions taken.
         """
         t0 = time.perf_counter()
+
+        # Watch-only egress check: flags destinations off the allowlist.
+        # Never changes the verdict, action or risk score.
+        egress_findings = self._check_egress(event)
 
         # Stage 1 — Access Risk
         access_risk = self._access_engine.compute_risk(event)
@@ -144,11 +153,30 @@ class SecurityPipeline:
         # Stage 5 — Enforcement
         enforcement = self._enforcement_engine.enforce(verdict)
 
-        return PipelineResult(verdict=verdict, enforcement=enforcement)
+        return PipelineResult(
+            verdict=verdict,
+            enforcement=enforcement,
+            egress_findings=egress_findings,
+        )
 
     # ─────────────────────────────────────────────────────────────────
     # Helpers
     # ─────────────────────────────────────────────────────────────────
+
+    def _check_egress(self, event: SecurityEvent) -> list[EgressFinding]:
+        """Check each reported destination against the egress allowlist."""
+        agent = event.agent_name or "unknown"
+        findings: list[EgressFinding] = []
+        for destination in event.destinations:
+            finding = self._egress_monitor.check(
+                agent_name=agent,
+                destination_host=destination,
+                destination_port=None,
+            )
+            if finding is not None:
+                findings.append(finding)
+                egress_unapproved_total.labels(agent=agent).inc()
+        return findings
 
     def _build_policy_scores(
         self,

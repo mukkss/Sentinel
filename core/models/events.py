@@ -33,6 +33,7 @@ class SecurityEvent:
     model_name: str | None = None
     agent_name: str | None = None
     framework: str | None = None         # e.g. "langchain", "crewai", "adk", "openai"
+    destinations: list[str] = field(default_factory=list)  # hosts the agent calls (egress monitoring)
 
     # ── eBPF Telemetry (collected from kernel tracepoints) ──────────
     ebpf_read_bytes: int = 0
@@ -191,6 +192,7 @@ class SecurityEvent:
             output_length=self.output_length,
             model_name=self.model_name,
             agent_name=self.agent_name,
+            destinations=list(self.destinations),
             # Inject eBPF telemetry
             ebpf_read_bytes=ebpf_read_bytes,
             ebpf_send_bytes=ebpf_send_bytes,

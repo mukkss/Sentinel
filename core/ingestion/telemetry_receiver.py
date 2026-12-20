@@ -26,7 +26,7 @@ import logging
 import queue
 import threading
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
@@ -73,6 +73,9 @@ class TelemetryEvent:
     # Extended metadata (arbitrary key/value pairs from frameworks)
     metadata: dict[str, Any] | None = None
 
+    # Destination hosts the agent calls (e.g. "api.openai.com"), for egress monitoring
+    destinations: list[str] = field(default_factory=list)
+
 
 # Backward compatibility alias
 AIEvent = TelemetryEvent
@@ -92,6 +95,7 @@ class TelemetryEventRequest(BaseModel):
     container_name: str | None = None
     process_name: str | None = None
     metadata: dict[str, Any] | None = None
+    destinations: list[str] = []
 
 
 # Backward compatibility alias
@@ -193,6 +197,7 @@ class TelemetryReceiver(BaseTelemetryCollector):
             container_name=data.get("container_name"),
             process_name=data.get("process_name"),
             metadata=data.get("metadata"),
+            destinations=list(data.get("destinations") or []),
         )
         self.submit_event(event)
         return event
@@ -267,6 +272,7 @@ class TelemetryReceiver(BaseTelemetryCollector):
                 container_name=req.container_name,
                 process_name=req.process_name,
                 metadata=req.metadata,
+                destinations=list(req.destinations),
             )
             try:
                 event_queue.put_nowait(event)
