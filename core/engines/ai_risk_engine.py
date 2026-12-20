@@ -83,6 +83,9 @@ class AIRiskEngine(BaseAIRiskEngine):
             logging.warning(f"Baseline model not found at {path}. Using a dummy zero-vector.")
             return np.zeros(384) # Default dimension for all-MiniLM-L6-v2
             
+        from models.integrity import check_model_file
+        check_model_file("llm_baseline", path, settings.models.model_checksums)
+
         import joblib
         vec = joblib.load(path)
         return np.asarray(vec)
